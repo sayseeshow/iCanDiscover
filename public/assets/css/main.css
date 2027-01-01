@@ -1928,6 +1928,14 @@ dialog.modal::backdrop {
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+.disclosures-text a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.disclosures-text a:hover {
+  color: var(--accent-text);
+}
 
 /* Mobile Fixed Bottom Tab Bar (< 768px) */
 .mobile-tab-bar {

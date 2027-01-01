@@ -69,6 +69,8 @@ $results = [
     'asset_app_js' => $req('/assets/js/app.js')[0],
     'asset_i18n_js' => $req('/assets/js/i18n.js')[0],
     'asset_main_css' => $req('/assets/css/main.css')[0],
+    'favicon_svg' => $req('/assets/favicon.svg')[0],
+    'favicon_ico' => $req('/favicon.ico')[0],
     'health' => $req('/api/health'),
     'config' => $req('/api/config'),
     'history' => $req('/api/history', 'GET', ['X-Guest-Session-Id: 11111111-1111-4111-8111-111111111111']),
@@ -101,6 +103,8 @@ $ok = $results['home'] === 200
     && $results['asset_app_js'] === 200
     && $results['asset_i18n_js'] === 200
     && $results['asset_main_css'] === 200
+    && $results['favicon_svg'] === 200
+    && $results['favicon_ico'] === 200
     && $results['health'][0] === 200 && ($healthJson['status'] ?? '') === 'ok' && ($healthJson['dbDriver'] ?? '') === 'sqlite'
     && $results['config'][0] === 200 && count($configJson['demoTopics'] ?? []) === 3
     && $results['history'][0] === 200 && ($historyJson['roadmaps'] ?? null) === []
