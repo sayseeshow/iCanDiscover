@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Turn any topic or study material into an illustrated Skill Graph with grounded modules, adaptive quizzes, and AI remediation.">
   <title>iCanDiscover — Adaptive Skill Graph Learning Engine</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/v20270106b/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="/assets/v20270106c/favicon.svg">
   <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="stylesheet" href="/assets/v20270106b/css/variables.css">
-  <link rel="stylesheet" href="/assets/v20270106b/css/main.css">
+  <link rel="stylesheet" href="/assets/v20270106c/css/variables.css">
+  <link rel="stylesheet" href="/assets/v20270106c/css/main.css">
 </head>
 <body>
   <a class="skip-link" href="#app-main" id="skip-to-main">Skip to main content</a>
@@ -449,6 +449,33 @@
         <input type="text" id="share-url-output" class="text-input" readonly>
         <button type="button" class="btn btn-primary btn-sm" id="btn-copy-share-url" data-i18n="share.copy">Copy Link</button>
       </div>
+      <div class="share-native-row" id="share-native-row" hidden>
+        <button type="button" class="btn btn-secondary btn-sm share-native-btn" id="btn-native-share">
+          <span class="btn-icon" data-icon="share" aria-hidden="true"></span>
+          <span data-i18n="share.nativeBtn">Share via app…</span>
+        </button>
+      </div>
+      <div class="share-quick-section" id="share-quick-section">
+        <span class="share-quick-label" data-i18n="share.quickHeading">Or send directly via</span>
+        <div class="share-quick-apps">
+          <a class="btn btn-ghost btn-sm share-app-link" id="share-link-sms" href="#">
+            <span class="btn-icon" data-icon="message" aria-hidden="true"></span>
+            <span data-i18n="share.sms">SMS</span>
+          </a>
+          <a class="btn btn-ghost btn-sm share-app-link" id="share-link-telegram" href="#" target="_blank" rel="noopener noreferrer">
+            <span class="btn-icon" data-icon="send" aria-hidden="true"></span>
+            <span data-i18n="share.telegram">Telegram</span>
+          </a>
+          <a class="btn btn-ghost btn-sm share-app-link" id="share-link-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+            <span class="btn-icon" data-icon="message" aria-hidden="true"></span>
+            <span data-i18n="share.whatsapp">WhatsApp</span>
+          </a>
+          <a class="btn btn-ghost btn-sm share-app-link" id="share-link-email" href="#">
+            <span class="btn-icon" data-icon="mail" aria-hidden="true"></span>
+            <span data-i18n="share.email">Email</span>
+          </a>
+        </div>
+      </div>
       <p id="share-copy-status" class="field-hint" aria-live="polite"></p>
     </div>
   </dialog>
@@ -461,6 +488,6 @@
     <div id="pipeline-body" class="modal-body mono-body"></div>
   </dialog>
 
-  <script type="module" src="/assets/v20270106b/js/app.js"></script>
+  <script type="module" src="/assets/v20270106c/js/app.js"></script>
 </body>
 </html>

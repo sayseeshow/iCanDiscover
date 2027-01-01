@@ -2110,6 +2110,46 @@ dialog.modal::backdrop {
   display: flex;
   gap: 0.5rem;
 }
+.share-native-row {
+  margin-top: 0.75rem;
+}
+.share-native-row[hidden] {
+  display: none;
+}
+.share-native-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+}
+.share-quick-section {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.share-quick-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.share-quick-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.share-app-link {
+  text-decoration: none;
+  min-height: 40px;
+}
+@media (max-width: 767px) {
+  .share-app-link {
+    min-height: 44px;
+    flex: 1 1 calc(50% - 0.45rem);
+    justify-content: center;
+  }
+}
 .history-item {
   display: flex;
   align-items: center;

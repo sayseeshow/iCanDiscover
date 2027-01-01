@@ -1,6 +1,13 @@
 import { computeDagLayout } from '../public/assets/js/graphRenderer.js';
 import { parseSvgViewBox, sanitizeSvgAttrValue } from '../public/assets/js/diagramRenderer.js';
 import { t } from '../public/assets/js/i18n.js';
+import {
+  buildSharePayload,
+  buildShareTargets,
+  canUseWebShare,
+  invokeWebShare,
+  sanitizeShareUrl,
+} from '../public/assets/js/share.js';
 
 export async function runTests() {
   const results = [];
@@ -51,6 +58,7 @@ export async function runTests() {
       'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
       'module.visualHint', 'module.visualParts',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'module.generatingTitle', 'module.generatingDesc', 'module.generatingWaitingGraph', 'module.generatingWaitingGraphDesc', 'history.deleted',
+      'share.nativeBtn', 'share.shared', 'share.quickHeading', 'share.sms', 'share.telegram', 'share.whatsapp', 'share.email', 'share.unavailable',
     ];
     for (const k of keys) {
       const en = t('en', k, { prereq: 'X', answered: 1, total: 3, title: 'Mod' });
@@ -81,6 +89,64 @@ export async function runTests() {
       throw new Error(`Expected dark stroke normalization, got ${adaptedStroke}`);
     }
   });
+
+  await (async () => {
+    try {
+      if (sanitizeShareUrl('javascript:alert(1)') !== '') {
+        throw new Error('Expected unsafe URL scheme to be rejected');
+      }
+      const payload = buildSharePayload({
+        title: 'Quantum Mechanics',
+        url: 'https://icandiscover.com/share/abc123?m=m2',
+        lang: 'fr',
+      });
+      if (!payload.url.startsWith('https://icandiscover.com/share/abc123')) {
+        throw new Error(`Unexpected share URL: ${payload.url}`);
+      }
+      if (!payload.text.includes('Quantum Mechanics')) {
+        throw new Error('Expected share text to contain roadmap title');
+      }
+      const targets = buildShareTargets(payload);
+      if (!targets.sms.startsWith('sms:?body=')) {
+        throw new Error(`Unexpected sms target: ${targets.sms}`);
+      }
+      if (!targets.telegram.startsWith('https://t.me/share/url?url=')) {
+        throw new Error(`Unexpected telegram target: ${targets.telegram}`);
+      }
+      if (!targets.whatsapp.startsWith('https://wa.me/?text=')) {
+        throw new Error(`Unexpected whatsapp target: ${targets.whatsapp}`);
+      }
+      if (!targets.email.startsWith('mailto:?subject=')) {
+        throw new Error(`Unexpected email target: ${targets.email}`);
+      }
+      if (canUseWebShare(payload, {}) !== false) {
+        throw new Error('Expected canUseWebShare to return false without navigator.share');
+      }
+      let sharedCalled = false;
+      const okNav = {
+        canShare: () => true,
+        share: async () => { sharedCalled = true; },
+      };
+      const okRes = await invokeWebShare(payload, okNav);
+      if (!sharedCalled || okRes.status !== 'shared') {
+        throw new Error(`Expected shared status, got ${okRes.status}`);
+      }
+      const cancelNav = {
+        share: async () => {
+          const err = new Error('User cancelled');
+          err.name = 'AbortError';
+          throw err;
+        },
+      };
+      const cancelRes = await invokeWebShare(payload, cancelNav);
+      if (cancelRes.status !== 'cancelled') {
+        throw new Error(`Expected cancelled status on AbortError, got ${cancelRes.status}`);
+      }
+      results.push({ name: 'share.js Web Share API wrapper and messaging targets work safely', pass: true });
+    } catch (err) {
+      results.push({ name: 'share.js Web Share API wrapper and messaging targets work safely', pass: false, error: err?.message || String(err) });
+    }
+  })();
 
   return results;
 }

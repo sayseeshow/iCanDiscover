@@ -3,6 +3,7 @@ import { renderDiagram } from './diagramRenderer.js';
 import { SkillGraphRenderer } from './graphRenderer.js';
 import { applyDomTranslations, detectDefaultUiLanguage, t } from './i18n.js';
 import { createIcon, hydrateIcons } from './icons.js';
+import { buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
 import { getLocalModule, getLocalRoadmap, saveLocalModule, saveLocalRoadmap } from './storage.js';
 import { VoiceController } from './voice.js';
 
@@ -2213,8 +2214,40 @@ async function loadSavedRoadmap(id) {
   if (avail) await openModule(avail);
 }
 
+function populateShareModal(shareUrl) {
+  $('share-url-output').value = shareUrl;
+  $('share-copy-status').textContent = '';
+
+  const payload = buildSharePayload({
+    title: state.roadmap?.title || '',
+    topic: state.roadmap?.topic || '',
+    url: shareUrl,
+    lang: state.uiLang,
+  });
+
+  const nativeSupported = canUseWebShare(payload);
+  $('share-native-row').hidden = !nativeSupported;
+
+  const targets = buildShareTargets(payload);
+  $('share-link-sms').setAttribute('href', targets.sms || '#');
+  $('share-link-telegram').setAttribute('href', targets.telegram || '#');
+  $('share-link-whatsapp').setAttribute('href', targets.whatsapp || '#');
+  $('share-link-email').setAttribute('href', targets.email || '#');
+
+  $('modal-share').showModal();
+}
+
 async function openShareModal() {
-  if (!state.roadmap || state.isShareReadOnly) return;
+  if (!state.roadmap) return;
+  const firstModId = state.roadmap.graph?.modules?.[0]?.id;
+  if (state.isShareReadOnly && state.shareToken) {
+    let shareUrl = `${window.location.origin}/share/${encodeURIComponent(state.shareToken)}`;
+    if (state.activeModuleId && state.activeModuleId !== firstModId) {
+      shareUrl += `?m=${encodeURIComponent(state.activeModuleId)}`;
+    }
+    populateShareModal(shareUrl);
+    return;
+  }
   try {
     const modulesPayload = {};
     for (const m of state.roadmap.graph?.modules || []) {
@@ -2232,13 +2265,10 @@ async function openShareModal() {
       modules: modulesPayload,
     });
     let shareUrl = res.shareUrl;
-    const firstModId = state.roadmap.graph?.modules?.[0]?.id;
     if (state.activeModuleId && state.activeModuleId !== firstModId) {
       shareUrl += `?m=${encodeURIComponent(state.activeModuleId)}`;
     }
-    $('share-url-output').value = shareUrl;
-    $('share-copy-status').textContent = '';
-    $('modal-share').showModal();
+    populateShareModal(shareUrl);
   } catch (err) {
     handleApiError(err);
   }
@@ -2506,6 +2536,30 @@ function bindEvents() {
     await navigator.clipboard.writeText($('share-url-output').value);
     $('share-copy-status').textContent = t(state.uiLang, 'share.copied');
     showToast(t(state.uiLang, 'share.copied'), 'success');
+  });
+
+  $('btn-native-share').addEventListener('click', async () => {
+    const shareUrl = $('share-url-output').value;
+    const payload = buildSharePayload({
+      title: state.roadmap?.title || '',
+      topic: state.roadmap?.topic || '',
+      url: shareUrl,
+      lang: state.uiLang,
+    });
+    const res = await invokeWebShare(payload);
+    if (res.status === 'shared') {
+      $('share-copy-status').textContent = t(state.uiLang, 'share.shared');
+      showToast(t(state.uiLang, 'share.shared'), 'success');
+    } else if (res.status === 'unsupported' || res.status === 'error') {
+      if (navigator.clipboard?.writeText && payload.url) {
+        try {
+          await navigator.clipboard.writeText(payload.url);
+        } catch {
+          // ignore clipboard fallback errors
+        }
+      }
+      $('share-copy-status').textContent = t(state.uiLang, 'share.unavailable');
+    }
   });
 
   $('btn-clone-shared').addEventListener('click', async () => {
