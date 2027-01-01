@@ -36,6 +36,48 @@ function $(id) {
   return document.getElementById(id);
 }
 
+function formatMmSs(totalSec) {
+  const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function isRtlLanguage(lang) {
+  return ['ar', 'he', 'fa', 'ur'].includes(String(lang || '').toLowerCase());
+}
+
+function formatLanguageLabel(code, uiLang) {
+  const norm = String(code || '').toLowerCase();
+  if (norm === 'fr') return 'Français';
+  if (norm === 'en') return 'English';
+  try {
+    const dn = new Intl.DisplayNames([uiLang || 'en'], { type: 'language' });
+    return dn.of(norm) || norm.toUpperCase();
+  } catch {
+    return norm.toUpperCase();
+  }
+}
+
+function buildVideoChapterElement(ts, youtubeUrl) {
+  const sec = Math.max(0, Math.floor(Number(ts.timeSec) || 0));
+  const timeTag = `[${formatMmSs(sec)}]`;
+  const text = `${timeTag} ${ts.label || ''}`.trim();
+  if (youtubeUrl && youtubeUrl.startsWith('https://')) {
+    const a = document.createElement('a');
+    a.className = 'video-chapter-chip';
+    a.href = `${youtubeUrl}&t=${sec}s`;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = text;
+    return a;
+  }
+  const span = document.createElement('span');
+  span.className = 'video-chapter-chip';
+  span.textContent = text;
+  return span;
+}
+
 function showBanner(bannerId, textId, msg) {
   $(textId).textContent = msg;
   $(bannerId).hidden = false;
@@ -226,6 +268,7 @@ async function compressImageIfNeeded(file) {
 
 async function startDemo(demo) {
   if (state.busy) return;
+  $('lang-mismatch-banner').hidden = true;
   const label = state.uiLang === 'fr' ? demo.labelFr : demo.labelEn;
   const isPython = demo.slug === 'python-for-data';
   const grounding = !isPython;
@@ -306,10 +349,12 @@ async function submitScope(e) {
     }
 
     state.activeLang = data.detectedLanguage || state.uiLang;
-    state.isRtl = Boolean(data.isRtl);
-    if (data.detectedLanguage && data.detectedLanguage !== state.uiLang && ['en', 'fr'].includes(data.detectedLanguage)) {
-      const langName = data.detectedLanguage === 'fr' ? 'Français' : 'English';
+    state.isRtl = Boolean(data.isRtl) || isRtlLanguage(state.activeLang);
+    if (data.detectedLanguage && data.detectedLanguage !== state.uiLang) {
+      const langName = formatLanguageLabel(data.detectedLanguage, state.uiLang);
       showBanner('lang-mismatch-banner', 'lang-mismatch-text', t(state.uiLang, 'lang.mismatch', { lang: langName }));
+    } else {
+      $('lang-mismatch-banner').hidden = true;
     }
 
     renderScopingQuestions(data);
@@ -338,10 +383,24 @@ function renderScopingQuestions(data) {
   const host = $('view-scoping');
   host.hidden = false;
   host.replaceChildren();
+  host.setAttribute('dir', state.isRtl ? 'rtl' : 'ltr');
 
   const heading = document.createElement('h3');
   heading.textContent = t(state.uiLang, 'scope.title');
   host.appendChild(heading);
+
+  if (Array.isArray(data.videoTimestamps) && data.videoTimestamps.length > 0) {
+    const chWrap = document.createElement('div');
+    chWrap.className = 'video-chapters-bar';
+    const chTitle = document.createElement('strong');
+    chTitle.textContent = `${t(state.uiLang, 'scope.videoChapters')}:`;
+    chWrap.appendChild(chTitle);
+    const ytUrl = state.scopeInput?.youtubeUrl || null;
+    for (const ts of data.videoTimestamps) {
+      chWrap.appendChild(buildVideoChapterElement(ts, ytUrl));
+    }
+    host.appendChild(chWrap);
+  }
 
   const selectedAnswers = new Map();
   const questions = Array.isArray(data.questions) ? data.questions : [];
@@ -442,10 +501,12 @@ async function generateRoadmap(payload) {
       topic: payload.topic,
       title: res.title,
       language: payload.language,
+      isRtl: Boolean(state.isRtl),
       level: payload.level || 'beginner',
       depthMode: payload.depthMode || 'standard',
       progressPct: 0,
       youtubeUrl: state.scopeInput?.youtubeUrl || null,
+      videoTimestamps: Array.isArray(state.scopeData?.videoTimestamps) ? state.scopeData.videoTimestamps : [],
       groundingEnabled: Boolean(payload.groundingEnabled),
       codeVerificationEnabled: Boolean(state.scopeInput?.codeVerificationEnabled),
       materialContext: payload.materialContext || null,
@@ -524,8 +585,32 @@ async function openModule(mod, forceLive = false) {
   updateLabFocusLabel();
   if (mod.status === 'available' && !state.isShareReadOnly) {
     mod.status = 'in_progress';
+    saveLocalRoadmap(state.roadmap);
   }
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+
+  if (mod.status === 'needs_remediation' && !state.freeExplore && !state.isShareReadOnly) {
+    const activeRem = state.roadmap.graph.modules.find(
+      (m) => m.isRemediation && m.parentModuleId === mod.id && m.status !== 'mastered'
+    );
+    if (activeRem) {
+      const pane = $('pane-module');
+      pane.replaceChildren();
+      pane.setAttribute('dir', state.isRtl ? 'rtl' : 'ltr');
+      const box = document.createElement('div');
+      box.className = 'quiz-summary is-remediate';
+      const msg = document.createElement('strong');
+      msg.textContent = t(state.uiLang, 'module.needsRemediationNotice');
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'btn btn-primary btn-sm';
+      goBtn.textContent = t(state.uiLang, 'module.startRemediation');
+      goBtn.addEventListener('click', () => openModule(activeRem));
+      box.append(msg, goBtn);
+      pane.appendChild(box);
+      return;
+    }
+  }
 
   if (mod.isRemediation && mod.remediationData) {
     renderRemediationModule(mod);
@@ -609,6 +694,9 @@ function scheduleNextModulePreload(currentId) {
         language: state.roadmap.language || state.activeLang,
         groundingEnabled: Boolean(state.roadmap.groundingEnabled),
         codeVerificationEnabled: Boolean(state.roadmap.codeVerificationEnabled),
+        materialContext: state.roadmap.materialContext || null,
+        materialContextSig: state.roadmap.materialContextSig || null,
+        youtubeUrl: state.roadmap.youtubeUrl || null,
       });
       state.loadedModules.set(next.id, data);
       await saveLocalModule(state.roadmap.id, next.id, data);
@@ -662,17 +750,37 @@ function renderModuleContent(mod, data) {
   }
 
   if (data.videoJumpUrl && data.videoJumpUrl.startsWith('https://')) {
+    let jumpSec = typeof data.videoJumpSec === 'number' ? data.videoJumpSec : null;
+    if (jumpSec === null) {
+      const m = data.videoJumpUrl.match(/[?&]t=(\d+)s?/);
+      if (m) jumpSec = Number(m[1]);
+    }
     const jLink = document.createElement('a');
     jLink.className = 'btn btn-secondary btn-xs';
     jLink.href = data.videoJumpUrl;
     jLink.target = '_blank';
     jLink.rel = 'noopener noreferrer';
-    jLink.textContent = t(state.uiLang, 'module.jumpVideo');
+    jLink.textContent = jumpSec !== null
+      ? t(state.uiLang, 'module.jumpVideoAt', { time: formatMmSs(jumpSec) })
+      : t(state.uiLang, 'module.jumpVideo');
     actions.appendChild(jLink);
   }
 
   header.append(titleWrap, actions);
   pane.appendChild(header);
+
+  const ytChapters = Array.isArray(state.roadmap?.videoTimestamps) ? state.roadmap.videoTimestamps : [];
+  if (ytChapters.length > 0 && state.roadmap?.youtubeUrl?.startsWith('https://')) {
+    const chBar = document.createElement('div');
+    chBar.className = 'video-chapters-bar';
+    const chLbl = document.createElement('strong');
+    chLbl.textContent = `${t(state.uiLang, 'module.videoChapters')}:`;
+    chBar.appendChild(chLbl);
+    for (const ts of ytChapters) {
+      chBar.appendChild(buildVideoChapterElement(ts, state.roadmap.youtubeUrl));
+    }
+    pane.appendChild(chBar);
+  }
 
   // 1. TL;DR
   const tldr = document.createElement('div');
@@ -1003,81 +1111,103 @@ function renderRemediationModule(remMod) {
   // Mini-Check
   const miniBox = document.createElement('section');
   miniBox.className = 'quiz-box';
-  const mh = document.createElement('h3');
-  mh.textContent = t(state.uiLang, 'module.miniCheckTitle');
-  miniBox.appendChild(mh);
+  pane.appendChild(miniBox);
 
   const checks = rem.miniCheck || [];
-  const answers = new Map();
-  const sumHost = document.createElement('div');
 
-  checks.forEach((q, qIdx) => {
-    const qCard = document.createElement('div');
-    qCard.className = 'quiz-question';
-    const qt = document.createElement('strong');
-    qt.textContent = q.question;
-    const opts = document.createElement('div');
-    opts.className = 'quiz-options';
-    const fb = document.createElement('div');
-    fb.className = 'quiz-feedback';
-    fb.hidden = true;
+  function renderMiniCheckBody() {
+    miniBox.replaceChildren();
+    const mh = document.createElement('h3');
+    mh.textContent = t(state.uiLang, 'module.miniCheckTitle');
+    miniBox.appendChild(mh);
 
-    (q.options || []).forEach((opt, optIdx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn quiz-opt-btn';
-      btn.textContent = opt;
-      btn.addEventListener('click', async () => {
-        if (answers.has(qIdx)) return;
-        const ok = optIdx === q.correctIndex;
-        answers.set(qIdx, ok);
-        opts.querySelectorAll('button').forEach((b, i) => {
-          b.disabled = true;
-          if (i === q.correctIndex) b.classList.add('is-correct');
-          else if (i === optIdx && !ok) b.classList.add('is-wrong');
-        });
-        fb.hidden = false;
-        fb.textContent = q.explanation || '';
+    const answers = new Map();
+    const sumHost = document.createElement('div');
 
-        if (answers.size === checks.length) {
-          const allOk = Array.from(answers.values()).every(Boolean);
-          if (allOk) {
-            remMod.status = 'mastered';
-            remMod.scorePct = 100;
-            const parent = state.roadmap.graph.modules.find((m) => m.id === remMod.parentModuleId);
-            if (parent) {
-              parent.status = 'available';
-              parent.reinforced = true;
+    checks.forEach((q, qIdx) => {
+      const qCard = document.createElement('div');
+      qCard.className = 'quiz-question';
+      const qt = document.createElement('strong');
+      qt.textContent = q.question;
+      const opts = document.createElement('div');
+      opts.className = 'quiz-options';
+      const fb = document.createElement('div');
+      fb.className = 'quiz-feedback';
+      fb.hidden = true;
+
+      (q.options || []).forEach((opt, optIdx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn quiz-opt-btn';
+        btn.textContent = opt;
+        btn.addEventListener('click', async () => {
+          if (answers.has(qIdx)) return;
+          const ok = optIdx === q.correctIndex;
+          answers.set(qIdx, ok);
+          opts.querySelectorAll('button').forEach((b, i) => {
+            b.disabled = true;
+            if (i === q.correctIndex) b.classList.add('is-correct');
+            else if (i === optIdx && !ok) b.classList.add('is-wrong');
+          });
+          fb.hidden = false;
+          fb.textContent = q.explanation || '';
+          $('graph-live-region').textContent = `${ok ? 'Correct' : 'Incorrect'}. ${q.explanation || ''}`;
+
+          if (answers.size === checks.length) {
+            const allOk = Array.from(answers.values()).every(Boolean);
+            if (allOk) {
+              remMod.status = 'mastered';
+              remMod.scorePct = 100;
+              const parent = state.roadmap.graph.modules.find((m) => m.id === remMod.parentModuleId);
+              if (parent) {
+                parent.status = 'available';
+                parent.reinforced = true;
+              }
+              updateProgressAndUnlock();
+              graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+              await persistQuizAttempt(remMod.id, 100, answers, [], false);
+
+              const box = document.createElement('div');
+              box.className = 'quiz-summary is-pass';
+              const msg = document.createElement('strong');
+              msg.textContent = t(state.uiLang, 'module.reinforcedBadge');
+              box.appendChild(msg);
+              if (parent) {
+                const btnNext = document.createElement('button');
+                btnNext.type = 'button';
+                btnNext.className = 'btn btn-primary btn-sm';
+                btnNext.textContent = t(state.uiLang, 'module.nextModule');
+                btnNext.addEventListener('click', () => openModule(parent));
+                box.appendChild(btnNext);
+              }
+              sumHost.replaceChildren(box);
+              $('graph-live-region').textContent = t(state.uiLang, 'module.reinforcedBadge');
+            } else {
+              const box = document.createElement('div');
+              box.className = 'quiz-summary is-remediate';
+              const msg = document.createElement('strong');
+              msg.textContent = t(state.uiLang, 'module.miniCheckFailed');
+              const retryBtn = document.createElement('button');
+              retryBtn.type = 'button';
+              retryBtn.className = 'btn btn-primary btn-sm';
+              retryBtn.textContent = t(state.uiLang, 'module.retryMiniCheck');
+              retryBtn.addEventListener('click', () => renderMiniCheckBody());
+              box.append(msg, retryBtn);
+              sumHost.replaceChildren(box);
+              $('graph-live-region').textContent = t(state.uiLang, 'module.miniCheckFailed');
             }
-            updateProgressAndUnlock();
-            graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
-            await persistQuizAttempt(remMod.id, 100, answers, [], false);
-
-            const box = document.createElement('div');
-            box.className = 'quiz-summary is-pass';
-            const msg = document.createElement('strong');
-            msg.textContent = t(state.uiLang, 'module.reinforcedBadge');
-            box.appendChild(msg);
-            if (parent) {
-              const btnNext = document.createElement('button');
-              btnNext.type = 'button';
-              btnNext.className = 'btn btn-primary btn-sm';
-              btnNext.textContent = t(state.uiLang, 'module.nextModule');
-              btnNext.addEventListener('click', () => openModule(parent));
-              box.appendChild(btnNext);
-            }
-            sumHost.replaceChildren(box);
           }
-        }
+        });
+        opts.appendChild(btn);
       });
-      opts.appendChild(btn);
+      qCard.append(qt, opts, fb);
+      miniBox.appendChild(qCard);
     });
-    qCard.append(qt, opts, fb);
-    miniBox.appendChild(qCard);
-  });
 
-  miniBox.appendChild(sumHost);
-  pane.appendChild(miniBox);
+    miniBox.appendChild(sumHost);
+  }
+
+  renderMiniCheckBody();
 }
 
 async function persistQuizAttempt(moduleId, scorePct, answersMap, failedConcepts, remediationTriggered) {
@@ -1166,7 +1296,18 @@ async function runConceptProbe(probeType) {
   }
 }
 
-function exportMarkdown() {
+async function resolveModuleForExport(mod) {
+  const mem = state.loadedModules.get(mod.id);
+  if (mem) return mem;
+  const local = await getLocalModule(state.roadmap.id, mod.id);
+  if (local) {
+    state.loadedModules.set(mod.id, local);
+    return local;
+  }
+  return null;
+}
+
+async function exportMarkdown() {
   if (!state.roadmap) return;
   const lines = [
     `# ${state.roadmap.title}`,
@@ -1186,7 +1327,19 @@ function exportMarkdown() {
   }
 
   for (const mod of state.roadmap.graph.modules) {
-    const data = state.loadedModules.get(mod.id);
+    if (mod.isRemediation && mod.remediationData) {
+      const rem = mod.remediationData;
+      lines.push('', `## ${mod.title} (Targeted Remediation)`, '', rem.explanation || '', '', `**New Analogy:** ${rem.newAnalogy || ''}`);
+      if (Array.isArray(rem.miniCheck) && rem.miniCheck.length > 0) {
+        lines.push('', '### Mini-Check', '');
+        for (const q of rem.miniCheck) {
+          lines.push(`- **Q:** ${q.question} — *Answer:* ${q.options?.[q.correctIndex] || ''} (${q.explanation})`);
+        }
+      }
+      continue;
+    }
+
+    const data = await resolveModuleForExport(mod);
     if (!data) continue;
     lines.push('', `## ${mod.title}`, '', `**TL;DR:** ${data.summary}`, '', '### Steps', '');
     for (const s of data.explanationSteps || []) {
@@ -1218,19 +1371,32 @@ function csvEscape(value) {
   return `"${s}"`;
 }
 
-function exportAnkiCsv() {
+async function exportAnkiCsv() {
   if (!state.roadmap) return;
   const topicSlug = slugify(state.roadmap.topic || state.roadmap.title);
   const rows = ['#separator:comma', '#html:false'];
 
   for (const mod of state.roadmap.graph.modules) {
-    const data = state.loadedModules.get(mod.id);
+    if (mod.isRemediation && mod.remediationData) {
+      const rem = mod.remediationData;
+      for (const q of rem.miniCheck || []) {
+        const answer = q.options?.[q.correctIndex] || '';
+        rows.push([
+          csvEscape(q.question),
+          csvEscape(`${answer} — ${q.explanation || ''}${rem.newAnalogy ? ' | Analogy: ' + rem.newAnalogy : ''}`),
+          csvEscape(`icandiscover::${topicSlug}::remediation`),
+        ].join(','));
+      }
+      continue;
+    }
+
+    const data = await resolveModuleForExport(mod);
     if (!data) continue;
 
     for (const tk of data.keyTakeaways || []) {
       rows.push([
         csvEscape(`${mod.title}: Key concept`),
-        csvEscape(`${tk} | Analogy: ${data.analogy || ''}`),
+        csvEscape(`${tk}${data.analogy ? ' | Analogy: ' + data.analogy : ''}`),
         csvEscape(`icandiscover::${topicSlug}::${slugify(mod.id)}`),
       ].join(','));
     }
@@ -1239,7 +1405,7 @@ function exportAnkiCsv() {
       const answer = q.options?.[q.correctIndex] || '';
       rows.push([
         csvEscape(q.question),
-        csvEscape(`${answer} — ${q.explanation || ''}`),
+        csvEscape(`${answer} — ${q.explanation || ''}${data.analogy ? ' | Analogy: ' + data.analogy : ''}`),
         csvEscape(`icandiscover::${topicSlug}::${q.conceptTag || 'quiz'}`),
       ].join(','));
     }
@@ -1327,16 +1493,28 @@ async function openHistoryModal() {
 
 async function loadSavedRoadmap(id) {
   let rm = null;
+  const localRm = await getLocalRoadmap(id);
   try {
     rm = await apiGet(`/api/roadmaps/${id}`);
   } catch {
-    rm = await getLocalRoadmap(id);
+    rm = localRm;
   }
   if (!rm) return;
+
+  if (localRm) {
+    rm.youtubeUrl = rm.youtubeUrl || localRm.youtubeUrl || null;
+    rm.videoTimestamps = rm.videoTimestamps || localRm.videoTimestamps || [];
+    rm.groundingEnabled = rm.groundingEnabled ?? localRm.groundingEnabled ?? true;
+    rm.codeVerificationEnabled = rm.codeVerificationEnabled ?? localRm.codeVerificationEnabled ?? false;
+    rm.materialContext = rm.materialContext || localRm.materialContext || null;
+    rm.materialContextSig = rm.materialContextSig || localRm.materialContextSig || null;
+    rm.isRtl = rm.isRtl ?? localRm.isRtl ?? isRtlLanguage(rm.language);
+  }
 
   state.isShareReadOnly = false;
   state.roadmap = rm;
   state.activeLang = rm.language || state.uiLang;
+  state.isRtl = Boolean(rm.isRtl) || isRtlLanguage(state.activeLang);
   state.loadedModules.clear();
   $('share-banner').hidden = true;
   $('view-intake').hidden = true;
@@ -1431,9 +1609,11 @@ function bindEvents() {
   hydrateIcons();
 
   $('btn-home').addEventListener('click', () => {
+    clearTimeout(state.preloadTimer);
     $('view-workspace').hidden = true;
     $('mobile-tab-bar').hidden = true;
     $('share-banner').hidden = true;
+    $('lang-mismatch-banner').hidden = true;
     $('view-intake').hidden = false;
   });
 
@@ -1442,10 +1622,20 @@ function bindEvents() {
   $('btn-theme-toggle').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
 
   $('btn-lang-switch-accept').addEventListener('click', () => {
-    if (state.scopeData?.detectedLanguage) setLanguage(state.scopeData.detectedLanguage);
+    const detected = state.scopeData?.detectedLanguage;
+    if (detected) {
+      state.activeLang = detected;
+      state.isRtl = Boolean(state.scopeData?.isRtl) || isRtlLanguage(detected);
+      if (['en', 'fr'].includes(detected)) {
+        setLanguage(detected);
+      }
+    }
     $('lang-mismatch-banner').hidden = true;
   });
   $('btn-lang-switch-keep').addEventListener('click', () => {
+    state.activeLang = state.uiLang;
+    state.isRtl = false;
+    $('view-scoping').setAttribute('dir', 'ltr');
     $('lang-mismatch-banner').hidden = true;
   });
 

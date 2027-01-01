@@ -13,6 +13,7 @@ use App\Controller\RoadmapController;
 use App\Controller\ScopeController;
 use App\Controller\ShareController;
 use App\Controller\VoiceController;
+use App\Gemini\GeminiInvalidJsonException;
 use App\Gemini\GeminiRateLimitException;
 use App\Gemini\GeminiSafetyException;
 use App\Http\CsrfGuard;
@@ -134,4 +135,7 @@ try {
     Response::error('SAFETY_BLOCK', 'This content cannot be generated under safety policies.', 422);
 } catch (GeminiRateLimitException $e) {
     Response::error('RATE_LIMITED', 'AI service quota temporarily reached. Try a cached demo or retry shortly.', 429, 30);
+} catch (GeminiInvalidJsonException $e) {
+    LogRedactor::logError('Upstream Gemini invalid JSON', $e);
+    Response::error('UPSTREAM_GEMINI_ERROR', 'AI generation returned an incomplete response. Please try again.', 502);
 }

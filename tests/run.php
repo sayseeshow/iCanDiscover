@@ -82,6 +82,9 @@ $scopeFixture = [
     'isSafe' => true,
     'needsGrounding' => false,
     'needsCodeVerification' => true,
+    'videoTimestamps' => [
+        ['timeSec' => 45, 'label' => 'Lists & Slices'],
+    ],
     'questions' => [
         [
             'id' => 'level',
@@ -149,6 +152,55 @@ assertTrue(SchemaValidator::validateQuizSemantics($moduleFixture['quiz'], 3, 4) 
 $badDiagram = $moduleFixture['diagram'];
 $badDiagram['edges'][] = ['from' => 'n1', 'to' => 'non_existent'];
 assertTrue(SchemaValidator::validateDiagramSemantics($badDiagram, false) !== [], 'Diagram edge with unknown target rejected');
+
+$timelineDiag = [
+    'type' => 'timeline',
+    'title' => 'Evolution',
+    'steps' => [
+        ['id' => 't1', 'order' => 1, 'timeLabel' => '1991', 'label' => 'Python 0.9', 'description' => 'Initial release'],
+        ['id' => 't2', 'order' => 2, 'timeLabel' => '2008', 'label' => 'NumPy/Pandas', 'description' => 'Data ecosystem'],
+        ['id' => 't3', 'order' => 3, 'timeLabel' => '2024', 'label' => 'Modern Typing', 'description' => 'Fast tooling'],
+    ],
+    'fallbackNodes' => [
+        ['id' => 't1', 'label' => '1991', 'summary' => 'Python 0.9'],
+        ['id' => 't2', 'label' => '2008', 'summary' => 'Data ecosystem'],
+    ],
+];
+assertTrue(SchemaValidator::validateDiagramSemantics($timelineDiag, false) === [], 'Timeline diagram passes semantic checks');
+
+$comparisonDiag = [
+    'type' => 'comparison',
+    'title' => 'List vs Tuple',
+    'columns' => [
+        ['id' => 'c1', 'title' => 'List', 'summary' => 'Mutable', 'points' => ['Dynamic size', 'Uses []']],
+        ['id' => 'c2', 'title' => 'Tuple', 'summary' => 'Immutable', 'points' => ['Fixed size', 'Uses ()']],
+    ],
+    'fallbackNodes' => [
+        ['id' => 'c1', 'label' => 'List', 'summary' => 'Mutable'],
+        ['id' => 'c2', 'label' => 'Tuple', 'summary' => 'Immutable'],
+    ],
+];
+assertTrue(SchemaValidator::validateDiagramSemantics($comparisonDiag, false) === [], 'Comparison diagram passes semantic checks');
+
+$codeDiag = [
+    'type' => 'code_walkthrough',
+    'title' => 'Slicing',
+    'language' => 'python',
+    'codeLines' => [
+        ['lineNumber' => 1, 'code' => 'nums = [10, 20, 30]'],
+        ['lineNumber' => 2, 'code' => 'sub = nums[1:3]', 'annotation' => 'Stop index 3 is exclusive'],
+        ['lineNumber' => 3, 'code' => 'print(sub)'],
+    ],
+    'fallbackNodes' => [
+        ['id' => 'l1', 'label' => 'Init', 'summary' => 'Create list'],
+        ['id' => 'l2', 'label' => 'Slice', 'summary' => 'Extract [20, 30]'],
+    ],
+];
+assertTrue(SchemaValidator::validateDiagramSemantics($codeDiag, false) === [], 'Code walkthrough diagram passes semantic checks');
+
+$badQuiz = $moduleFixture['quiz'];
+$badQuiz[0]['correctIndex'] = 99;
+assertTrue(SchemaValidator::validateQuizSemantics($badQuiz, 3, 4) !== [], 'Quiz out-of-bounds correctIndex rejected');
 
 $remediateFixture = [
     'title' => 'Slicing Deep Dive',

@@ -186,7 +186,7 @@ final class GeminiClient
             }
 
             return $parsed;
-        } catch (GeminiToolCompatibilityException | GeminiInvalidJsonException $e) {
+        } catch (GeminiToolCompatibilityException $e) {
             if ($tools === []) {
                 throw $e;
             }
@@ -202,6 +202,31 @@ final class GeminiClient
                 $apiKey,
                 $semanticValidator
             );
+        } catch (GeminiInvalidJsonException $e) {
+            if ($tools !== []) {
+                return self::executeTwoPass(
+                    $model,
+                    $systemInstruction,
+                    $userParts,
+                    $responseSchema,
+                    $maxOutputTokens,
+                    $thinkingLevel,
+                    $tools,
+                    $apiKey,
+                    $semanticValidator
+                );
+            }
+            // Retry once with expanded token ceiling in case thinking tokens caused MAX_TOKENS truncation
+            $retryPayload = self::buildPayload(
+                $systemInstruction,
+                $userParts,
+                $responseSchema,
+                max($maxOutputTokens, 4096),
+                $thinkingLevel,
+                []
+            );
+            $retryRaw = self::postGenerateContent($model, $retryPayload, $apiKey);
+            return self::extractResponse($retryRaw, $model, $thinkingLevel);
         }
     }
 
@@ -641,8 +666,10 @@ final class GeminiClient
         $effectiveMaxTokens = $maxOutputTokens;
         if ($thinkingLevel !== null) {
             $lvl = strtoupper($thinkingLevel);
-            if ($lvl === 'HIGH' || $lvl === 'MEDIUM') {
-                $effectiveMaxTokens = max($maxOutputTokens, 4096);
+            if ($lvl === 'HIGH') {
+                $effectiveMaxTokens = max($maxOutputTokens + 4096, 8192);
+            } elseif ($lvl === 'MEDIUM') {
+                $effectiveMaxTokens = max($maxOutputTokens + 3072, 6144);
             } elseif ($lvl === 'LOW') {
                 $effectiveMaxTokens = max($maxOutputTokens, 2048);
             }

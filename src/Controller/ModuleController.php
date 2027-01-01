@@ -237,9 +237,11 @@ final class ModuleController
         ?string $youtubeUrl,
         array $usage
     ): array {
+        $videoJumpSec = null;
         $videoJumpUrl = null;
         if ($youtubeUrl !== null && isset($data['videoJumpSec']) && is_int($data['videoJumpSec']) && $data['videoJumpSec'] >= 0) {
-            $videoJumpUrl = $youtubeUrl . '&t=' . $data['videoJumpSec'] . 's';
+            $videoJumpSec = $data['videoJumpSec'];
+            $videoJumpUrl = $youtubeUrl . '&t=' . $videoJumpSec . 's';
         }
 
         $resp = [
@@ -251,6 +253,7 @@ final class ModuleController
             'explanationSteps' => is_array($data['explanationSteps'] ?? null) ? $data['explanationSteps'] : [],
             'analogy' => (string) ($data['analogy'] ?? ''),
             'keyTakeaways' => is_array($data['keyTakeaways'] ?? null) ? $data['keyTakeaways'] : [],
+            'videoJumpSec' => $videoJumpSec,
             'videoJumpUrl' => $videoJumpUrl,
             'diagram' => is_array($data['diagram'] ?? null) ? $data['diagram'] : ['type' => 'concept_map', 'title' => '', 'fallbackNodes' => []],
             'quiz' => is_array($data['quiz'] ?? null) ? $data['quiz'] : [],

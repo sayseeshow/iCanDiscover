@@ -66,11 +66,22 @@ $req = static function (string $path, string $method = 'GET', array $headers = [
 $results = [
     'home' => $req('/')[0],
     'share_spa' => $req('/share/abcdef1234567890')[0],
+    'asset_app_js' => $req('/assets/js/app.js')[0],
+    'asset_i18n_js' => $req('/assets/js/i18n.js')[0],
+    'asset_main_css' => $req('/assets/css/main.css')[0],
     'health' => $req('/api/health'),
     'config' => $req('/api/config'),
     'history' => $req('/api/history', 'GET', ['X-Guest-Session-Id: 11111111-1111-4111-8111-111111111111']),
     'csrf_bad_origin' => $req('/api/scope', 'POST', ['Origin: https://evil.example', 'Content-Type: application/json'], '{}'),
     'empty_scope' => $req('/api/scope', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch'], '{}'),
+    'bad_probe_type' => $req('/api/concept/probe', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch'], json_encode([
+        'topic' => 'Python',
+        'moduleTitle' => 'Lists',
+        'moduleSummary' => 'Ordered collections',
+        'probeType' => 'chat_message',
+    ])),
+    'voice_disabled' => $req('/api/voice/token', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch'], '{}'),
+    'missing_roadmap' => $req('/api/roadmaps/11111111-1111-4111-8111-111111111111', 'GET', ['X-Guest-Session-Id: 11111111-1111-4111-8111-111111111111']),
 ];
 
 proc_terminate($proc);
@@ -87,11 +98,17 @@ $scopeJson = json_decode($results['empty_scope'][1], true);
 
 $ok = $results['home'] === 200
     && $results['share_spa'] === 200
+    && $results['asset_app_js'] === 200
+    && $results['asset_i18n_js'] === 200
+    && $results['asset_main_css'] === 200
     && $results['health'][0] === 200 && ($healthJson['status'] ?? '') === 'ok' && ($healthJson['dbDriver'] ?? '') === 'sqlite'
     && $results['config'][0] === 200 && count($configJson['demoTopics'] ?? []) === 3
     && $results['history'][0] === 200 && ($historyJson['roadmaps'] ?? null) === []
     && $results['csrf_bad_origin'][0] === 403 && ($csrfJson['error']['code'] ?? '') === 'UNAUTHORIZED'
-    && $results['empty_scope'][0] === 400 && ($scopeJson['error']['code'] ?? '') === 'INVALID_INPUT';
+    && $results['empty_scope'][0] === 400 && ($scopeJson['error']['code'] ?? '') === 'INVALID_INPUT'
+    && $results['bad_probe_type'][0] === 400
+    && $results['voice_disabled'][0] === 404
+    && $results['missing_roadmap'][0] === 404;
 
 $serverErr = (is_file($tmpErr) ? (string) file_get_contents($tmpErr) : '') . "\n" . (is_file($tmpPhpLog) ? (string) file_get_contents($tmpPhpLog) : '');
 @unlink($tmpErr);
