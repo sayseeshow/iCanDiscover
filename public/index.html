@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Turn any topic or study material into an illustrated Skill Graph with grounded modules, adaptive quizzes, and AI remediation.">
   <title>iCanDiscover — Adaptive Skill Graph Learning Engine</title>
-  <link rel="stylesheet" href="/assets/v20270101c/css/variables.css">
-  <link rel="stylesheet" href="/assets/v20270101c/css/main.css">
+  <link rel="stylesheet" href="/assets/v20270101d/css/variables.css">
+  <link rel="stylesheet" href="/assets/v20270101d/css/main.css">
 </head>
 <body>
   <a class="skip-link" href="#app-main" id="skip-to-main">Skip to main content</a>
@@ -57,10 +57,73 @@
   <main id="app-main" class="app-main" tabindex="-1">
     <!-- Intake / Landing View -->
     <section id="view-intake" class="view-intake">
-      <div class="intake-hero">
-        <span class="hero-badge" data-i18n="hero.badge">Visual Skill Graph • Zero Chatbot</span>
-        <h1 class="hero-title" data-i18n="hero.title">Master any topic through a live, self-healing Skill Graph.</h1>
-        <p class="hero-subtitle" data-i18n="hero.subtitle">Turn a question, study photo, PDF, web article, or YouTube lecture into structured modules, interactive SVG diagrams, and adaptive remediation.</p>
+      <div class="intake-hero-split">
+        <div class="intake-hero">
+          <span class="hero-badge" data-i18n="hero.badge">Interactive Visual Learning</span>
+          <h1 class="hero-title" data-i18n="hero.title">Master any topic, one clear step at a time.</h1>
+          <p class="hero-subtitle" data-i18n="hero.subtitle">Type any idea—or attach a photo, PDF, article, or video—to get a visual learning map, clickable diagrams, and tailored quick checks.</p>
+        </div>
+
+        <div class="hero-illustration" aria-hidden="true">
+          <svg viewBox="0 0 420 265" class="hero-svg" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="hero-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.1" fill="var(--grid-dot)"/>
+              </pattern>
+            </defs>
+            <rect x="6" y="6" width="408" height="253" rx="18" fill="var(--bg-card)" stroke="var(--border-color)" stroke-width="1.5"/>
+            <rect x="14" y="14" width="392" height="237" rx="13" fill="url(#hero-dots)"/>
+
+            <!-- Window top bar -->
+            <circle cx="30" cy="30" r="4" fill="var(--border-strong)"/>
+            <circle cx="43" cy="30" r="4" fill="var(--border-strong)"/>
+            <circle cx="56" cy="30" r="4" fill="var(--border-strong)"/>
+            <rect x="275" y="23" width="118" height="14" rx="7" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1"/>
+            <text x="334" y="33" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--emerald-text)" data-i18n="illus.progress">67% Mastered</text>
+
+            <!-- Connectors -->
+            <path d="M 134 92 C 166 92, 166 132, 198 132" fill="none" stroke="var(--emerald)" stroke-width="2.4"/>
+            <path d="M 134 92 C 162 92, 162 66, 200 66" fill="none" stroke="var(--border-strong)" stroke-width="1.8" stroke-dasharray="4 3"/>
+            <path d="M 314 132 C 338 132, 338 188, 286 188" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
+
+            <!-- Node 1: Mastered -->
+            <rect x="24" y="64" width="110" height="56" rx="10" fill="var(--node-mastered-bg)" stroke="var(--node-mastered-border)" stroke-width="2"/>
+            <circle cx="39" cy="80" r="7" fill="var(--emerald)"/>
+            <polyline points="35.5,80 38,82.5 42.5,77.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="51" y="83" font-size="9.5" font-weight="700" fill="var(--node-mastered-text)" data-i18n="illus.step1">1. Basics</text>
+            <rect x="33" y="96" width="84" height="6" rx="3" fill="var(--node-mastered-border)" opacity="0.28"/>
+            <rect x="33" y="106" width="58" height="5" rx="2.5" fill="var(--node-mastered-border)" opacity="0.2"/>
+
+            <!-- Node 2: Optional mini diagram preview -->
+            <rect x="200" y="46" width="116" height="44" rx="9" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5"/>
+            <circle cx="218" cy="68" r="8" fill="var(--purple)" opacity="0.2"/>
+            <circle cx="218" cy="68" r="3.5" fill="var(--purple)"/>
+            <text x="232" y="65" font-size="9.5" font-weight="700" fill="var(--purple-text)" data-i18n="illus.diagram">Visual Map</text>
+            <text x="232" y="78" font-size="8.5" fill="var(--text-secondary)" data-i18n="illus.diagramSub">Interactive SVG</text>
+
+            <!-- Node 3: Active Focus -->
+            <rect x="198" y="104" width="118" height="58" rx="11" fill="var(--node-available-bg)" stroke="var(--node-available-border)" stroke-width="2.5"/>
+            <circle cx="213" cy="121" r="6" fill="var(--accent)"/>
+            <text x="225" y="124" font-size="9.5" font-weight="700" fill="var(--node-available-text)" data-i18n="illus.step2">2. Core Idea</text>
+            <rect x="207" y="135" width="94" height="6" rx="3" fill="var(--accent)" opacity="0.25"/>
+            <rect x="207" y="145" width="68" height="5" rx="2.5" fill="var(--accent)" opacity="0.18"/>
+
+            <!-- Floating Quiz / Check-in Card -->
+            <rect x="34" y="158" width="136" height="74" rx="11" fill="var(--bg-card)" stroke="var(--border-strong)" stroke-width="1.5"/>
+            <text x="48" y="177" font-size="9.5" font-weight="700" fill="var(--text-primary)" data-i18n="illus.quiz">Quick Check</text>
+            <rect x="48" y="186" width="108" height="16" rx="5" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.2"/>
+            <text x="58" y="197" font-size="8.5" font-weight="700" fill="var(--emerald-text)" data-i18n="illus.quizOpt1">✓ Correct answer</text>
+            <rect x="48" y="207" width="108" height="14" rx="5" fill="var(--bg-subtle)"/>
+            <rect x="56" y="212" width="64" height="4" rx="2" fill="var(--border-strong)"/>
+
+            <!-- Node 4: Next Goal -->
+            <rect x="198" y="176" width="136" height="52" rx="10" fill="var(--node-progress-bg)" stroke="var(--node-progress-border)" stroke-width="1.8"/>
+            <circle cx="214" cy="194" r="6" fill="var(--indigo)" opacity="0.25"/>
+            <circle cx="214" cy="194" r="3" fill="var(--indigo)"/>
+            <text x="226" y="197" font-size="9.5" font-weight="700" fill="var(--indigo-text)" data-i18n="illus.step3">3. Mastery</text>
+            <rect x="208" y="208" width="102" height="5.5" rx="2.75" fill="var(--indigo)" opacity="0.24"/>
+          </svg>
+        </div>
       </div>
 
       <form id="intake-form" class="intake-card" novalidate>
@@ -90,49 +153,49 @@
 
         <div class="intake-options">
           <div class="depth-selector" role="radiogroup" aria-label="Curriculum depth">
-            <button type="button" class="chip chip-active" data-depth="standard" aria-pressed="true" data-i18n="depth.standard">Full Path (4–6 modules)</button>
-            <button type="button" class="chip" data-depth="express" aria-pressed="false" data-i18n="depth.express">Express Discovery (3 modules)</button>
+            <button type="button" class="chip chip-active" data-depth="standard" aria-pressed="true" data-i18n="depth.standard">Complete (4–6 steps)</button>
+            <button type="button" class="chip" data-depth="express" aria-pressed="false" data-i18n="depth.express">Quick (3 steps)</button>
           </div>
 
-          <label class="toggle-inline">
-            <input type="checkbox" id="chk-grounding" checked>
-            <span data-i18n="intake.grounding">Verified Web Sources</span>
-          </label>
+          <div class="intake-secondary-actions">
+            <label class="toggle-inline">
+              <input type="checkbox" id="chk-grounding" checked>
+              <span data-i18n="intake.grounding">Web sources</span>
+            </label>
+
+            <button type="button" class="btn btn-ghost btn-sm material-toggle" id="btn-toggle-media" aria-expanded="false">
+              <span class="btn-icon" data-icon="paperclip" aria-hidden="true"></span>
+              <span data-i18n="intake.attachMaterial">Add photo / PDF / link</span>
+              <span id="media-count-badge" class="count-pill" hidden>0</span>
+            </button>
+          </div>
         </div>
 
-        <div class="material-bar">
-          <button type="button" class="btn btn-ghost btn-sm material-toggle" id="btn-toggle-media" aria-expanded="false">
-            <span class="btn-icon" data-icon="paperclip" aria-hidden="true"></span>
-            <span data-i18n="intake.attachMaterial">Compile Photo / PDF / YouTube / Web URL</span>
-            <span id="media-count-badge" class="count-pill" hidden>0</span>
-          </button>
-
-          <div id="material-panel" class="material-panel" hidden>
-            <div class="material-grid">
-              <div class="material-field">
-                <label for="file-input" class="field-label" data-i18n="intake.fileLabel">Study Photo or PDF (&le; 4 MB)</label>
-                <div class="file-dropzone" id="file-dropzone">
-                  <input type="file" id="file-input" class="file-input-native" accept="image/png,image/jpeg,image/webp,application/pdf">
-                  <span class="file-drop-hint" data-i18n="intake.fileDropHint">Drop image/PDF or click to browse</span>
-                </div>
-                <div class="file-status-row">
-                  <span id="file-status" class="field-hint"></span>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-file" hidden data-i18n="intake.clearFile">Remove</button>
-                </div>
+        <div id="material-panel" class="material-panel" hidden>
+          <div class="material-grid">
+            <div class="material-field">
+              <label for="file-input" class="field-label" data-i18n="intake.fileLabel">Study Photo or PDF (&le; 4 MB)</label>
+              <div class="file-dropzone" id="file-dropzone">
+                <input type="file" id="file-input" class="file-input-native" accept="image/png,image/jpeg,image/webp,application/pdf">
+                <span class="file-drop-hint" data-i18n="intake.fileDropHint">Drop image/PDF or click to browse</span>
               </div>
-              <div class="material-field">
-                <label for="youtube-input" class="field-label" data-i18n="intake.youtubeLabel">Public YouTube URL</label>
-                <input type="url" id="youtube-input" class="text-input" placeholder="https://www.youtube.com/watch?v=...">
+              <div class="file-status-row">
+                <span id="file-status" class="field-hint"></span>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-file" hidden data-i18n="intake.clearFile">Remove</button>
               </div>
-              <div class="material-field">
-                <label for="source-url-input" class="field-label" data-i18n="intake.webUrlLabel">Public Web Article URL (https://)</label>
-                <input type="url" id="source-url-input" class="text-input" placeholder="https://...">
-              </div>
+            </div>
+            <div class="material-field">
+              <label for="youtube-input" class="field-label" data-i18n="intake.youtubeLabel">Public YouTube URL</label>
+              <input type="url" id="youtube-input" class="text-input" placeholder="https://www.youtube.com/watch?v=...">
+            </div>
+            <div class="material-field">
+              <label for="source-url-input" class="field-label" data-i18n="intake.webUrlLabel">Public Web Article URL (https://)</label>
+              <input type="url" id="source-url-input" class="text-input" placeholder="https://...">
             </div>
           </div>
         </div>
 
-        <p class="privacy-note" data-i18n="intake.privacyNote">Free demo mode: do not enter personal or confidential data.</p>
+        <p class="privacy-note" data-i18n="intake.privacyNote">Demo mode — avoid entering private or sensitive information.</p>
       </form>
 
       <div class="demo-section">
@@ -147,28 +210,58 @@
 
       <section class="intake-how-grid" aria-label="How iCanDiscover works">
         <div class="how-card how-card-1">
-          <div class="how-head">
-            <span class="how-num">01</span>
-            <span class="how-icon" data-icon="sparkles" aria-hidden="true"></span>
+          <div class="how-illus" aria-hidden="true">
+            <svg viewBox="0 0 180 76" class="how-svg" xmlns="http://www.w3.org/2000/svg">
+              <rect x="8" y="14" width="106" height="24" rx="12" fill="var(--bg-page)" stroke="var(--accent)" stroke-width="1.5"/>
+              <circle cx="22" cy="26" r="5" fill="none" stroke="var(--accent)" stroke-width="1.6"/>
+              <line x1="25.5" y1="29.5" x2="29" y2="33" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+              <rect x="35" y="23" width="62" height="6" rx="3" fill="var(--border-strong)"/>
+              <rect x="18" y="46" width="38" height="20" rx="6" fill="var(--accent-soft)" stroke="var(--node-available-border)" stroke-width="1.2"/>
+              <text x="37" y="59" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--accent-text)">PDF</text>
+              <rect x="64" y="46" width="38" height="20" rx="6" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.2"/>
+              <polygon points="80,51 80,61 89,56" fill="var(--purple)"/>
+              <circle cx="144" cy="38" r="20" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+              <path d="M144 27 L146.8 35.2 L155 38 L146.8 40.8 L144 49 L141.2 40.8 L133 38 L141.2 35.2 Z" fill="var(--accent)"/>
+            </svg>
           </div>
-          <h2 class="how-title" data-i18n="how.step1Title">Scope &amp; Ground</h2>
-          <p class="how-desc" data-i18n="how.step1Desc">Enter any topic, photo, PDF, article, or YouTube video for a calibrated path.</p>
+          <h2 class="how-title" data-i18n="how.step1Title">1. Start from anything</h2>
+          <p class="how-desc" data-i18n="how.step1Desc">Type a question or add a photo, PDF, article, or video—no prompt engineering needed.</p>
         </div>
         <div class="how-card how-card-2">
-          <div class="how-head">
-            <span class="how-num">02</span>
-            <span class="how-icon" data-icon="graph" aria-hidden="true"></span>
+          <div class="how-illus" aria-hidden="true">
+            <svg viewBox="0 0 180 76" class="how-svg" xmlns="http://www.w3.org/2000/svg">
+              <path d="M 52 26 C 72 26, 72 48, 92 48" fill="none" stroke="var(--indigo)" stroke-width="2"/>
+              <path d="M 52 26 C 76 26, 76 20, 108 20" fill="none" stroke="var(--border-strong)" stroke-width="1.6" stroke-dasharray="4 3"/>
+              <rect x="10" y="14" width="44" height="24" rx="7" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.5"/>
+              <rect x="18" y="23" width="28" height="5" rx="2.5" fill="var(--emerald)"/>
+              <rect x="108" y="10" width="60" height="22" rx="7" fill="var(--bg-page)" stroke="var(--border-strong)" stroke-width="1.4"/>
+              <rect x="116" y="18" width="44" height="5" rx="2.5" fill="var(--border-strong)"/>
+              <rect x="92" y="38" width="76" height="28" rx="8" fill="var(--node-progress-bg)" stroke="var(--indigo)" stroke-width="1.6"/>
+              <circle cx="106" cy="52" r="5" fill="var(--indigo)"/>
+              <rect x="116" y="49" width="42" height="5.5" rx="2.75" fill="var(--indigo)" opacity="0.45"/>
+            </svg>
           </div>
-          <h2 class="how-title" data-i18n="how.step2Title">Explore the Skill Graph</h2>
-          <p class="how-desc" data-i18n="how.step2Desc">Follow clear prerequisite nodes with interactive SVG diagrams and Concept Lab probes.</p>
+          <h2 class="how-title" data-i18n="how.step2Title">2. Follow a visual map</h2>
+          <p class="how-desc" data-i18n="how.step2Desc">See every concept step-by-step with clickable SVG diagrams and plain-language analogies.</p>
         </div>
         <div class="how-card how-card-3">
-          <div class="how-head">
-            <span class="how-num">03</span>
-            <span class="how-icon" data-icon="award" aria-hidden="true"></span>
+          <div class="how-illus" aria-hidden="true">
+            <svg viewBox="0 0 180 76" class="how-svg" xmlns="http://www.w3.org/2000/svg">
+              <rect x="14" y="14" width="78" height="48" rx="9" fill="var(--bg-page)" stroke="var(--border-strong)" stroke-width="1.4"/>
+              <rect x="22" y="23" width="62" height="12" rx="4" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.2"/>
+              <polyline points="27,29 29.5,31.5 34,26.5" fill="none" stroke="var(--emerald)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="39" y="27" width="36" height="4" rx="2" fill="var(--emerald)"/>
+              <rect x="22" y="41" width="62" height="11" rx="4" fill="var(--bg-subtle)"/>
+              <path d="M98 38 L114 38" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round"/>
+              <polygon points="112,34 119,38 112,42" fill="var(--emerald)"/>
+              <rect x="122" y="16" width="46" height="44" rx="10" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.6"/>
+              <circle cx="145" cy="34" r="9" fill="var(--emerald)"/>
+              <polyline points="140.5,34 143.5,37 149.5,31" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="132" y="48" width="26" height="4" rx="2" fill="var(--emerald)"/>
+            </svg>
           </div>
-          <h2 class="how-title" data-i18n="how.step3Title">Self-Healing Mastery</h2>
-          <p class="how-desc" data-i18n="how.step3Desc">Diagnostic quizzes unlock next steps or inject targeted remediation with fresh analogies.</p>
+          <h2 class="how-title" data-i18n="how.step3Title">3. Check &amp; reinforce</h2>
+          <p class="how-desc" data-i18n="how.step3Desc">Quick check-ins unlock the next step—or give you a fresh analogy if something feels tricky.</p>
         </div>
       </section>
     </section>
@@ -356,6 +449,6 @@
     <div id="pipeline-body" class="modal-body mono-body"></div>
   </dialog>
 
-  <script type="module" src="/assets/v20270101c/js/app.js"></script>
+  <script type="module" src="/assets/v20270101d/js/app.js"></script>
 </body>
 </html>
