@@ -227,7 +227,7 @@ final class ModuleController
      * @param array<string, int|string> $usage
      * @return array<string, mixed>
      */
-    private static function formatResponse(
+    public static function formatResponse(
         array $data,
         array $sources,
         bool $cacheHit,

@@ -131,9 +131,10 @@ final class MetricsRecorder
         string $language,
         array $content,
         array $sources = [],
-        bool $isDemoSeed = false
+        bool $isDemoSeed = false,
+        ?int $ttlHoursOverride = null
     ): void {
-        $ttlHours = max(1, Env::int('CACHE_TTL_HOURS', 168));
+        $ttlHours = max(1, $ttlHoursOverride ?? Env::int('CACHE_TTL_HOURS', 168));
         $expiresAt = $isDemoSeed ? null : gmdate('Y-m-d H:i:s', time() + ($ttlHours * 3600));
         $contentJson = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
         $sourcesJson = $sources !== [] ? json_encode($sources, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;

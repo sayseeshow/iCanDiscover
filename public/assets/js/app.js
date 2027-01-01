@@ -858,18 +858,6 @@ async function openModule(mod, forceLive = false) {
     }
   }
 
-  if (state.isShareReadOnly) {
-    const pane = $('pane-module');
-    const card = document.createElement('div');
-    const h = document.createElement('h3');
-    h.textContent = mod.title;
-    const p = document.createElement('p');
-    p.textContent = mod.objective || '';
-    card.append(h, p);
-    pane.replaceChildren(card);
-    return;
-  }
-
   renderModuleLoadingState($('pane-module'), mod);
   try {
     const data = await apiPostJson('/api/module', {
@@ -880,7 +868,7 @@ async function openModule(mod, forceLive = false) {
       objective: mod.objective,
       level: state.roadmap.level || 'beginner',
       language: state.roadmap.language || state.activeLang,
-      groundingEnabled: Boolean(state.roadmap.groundingEnabled),
+      groundingEnabled: state.roadmap.groundingEnabled !== undefined ? Boolean(state.roadmap.groundingEnabled) : true,
       codeVerificationEnabled: Boolean(state.roadmap.codeVerificationEnabled),
       materialContext: state.roadmap.materialContext || null,
       materialContextSig: state.roadmap.materialContextSig || null,
@@ -907,7 +895,7 @@ async function openModule(mod, forceLive = false) {
     retryBtn.type = 'button';
     retryBtn.className = 'btn btn-primary btn-sm';
     retryBtn.textContent = t(state.uiLang, 'module.retryLoad');
-    retryBtn.addEventListener('click', () => openModule(mod, true));
+    retryBtn.addEventListener('click', () => openModule(mod, !state.isShareReadOnly));
     card.append(msg, retryBtn);
     pane.replaceChildren(card);
   }
@@ -2228,8 +2216,27 @@ async function loadSavedRoadmap(id) {
 async function openShareModal() {
   if (!state.roadmap || state.isShareReadOnly) return;
   try {
-    const res = await apiPostJson(`/api/roadmaps/${state.roadmap.id}/share`, {});
-    $('share-url-output').value = res.shareUrl;
+    const modulesPayload = {};
+    for (const m of state.roadmap.graph?.modules || []) {
+      if (!m || m.isRemediation || !m.id) continue;
+      const cached = state.loadedModules.get(m.id) || (await getLocalModule(state.roadmap.id, m.id));
+      if (cached && typeof cached === 'object' && cached.summary && cached.diagram) {
+        modulesPayload[m.id] = cached;
+      }
+    }
+    const res = await apiPostJson(`/api/roadmaps/${state.roadmap.id}/share`, {
+      groundingEnabled: state.roadmap.groundingEnabled !== undefined ? Boolean(state.roadmap.groundingEnabled) : true,
+      codeVerificationEnabled: Boolean(state.roadmap.codeVerificationEnabled),
+      youtubeUrl: state.roadmap.youtubeUrl || null,
+      videoTimestamps: Array.isArray(state.roadmap.videoTimestamps) ? state.roadmap.videoTimestamps : [],
+      modules: modulesPayload,
+    });
+    let shareUrl = res.shareUrl;
+    const firstModId = state.roadmap.graph?.modules?.[0]?.id;
+    if (state.activeModuleId && state.activeModuleId !== firstModId) {
+      shareUrl += `?m=${encodeURIComponent(state.activeModuleId)}`;
+    }
+    $('share-url-output').value = shareUrl;
     $('share-copy-status').textContent = '';
     $('modal-share').showModal();
   } catch (err) {
@@ -2279,24 +2286,42 @@ async function checkPublicShareRoute() {
     const data = await apiGet(`/api/share/${token}`);
     state.isShareReadOnly = true;
     state.shareToken = token;
+    state.activeLang = data.language || state.uiLang;
+    state.isRtl = isRtlLanguage(state.activeLang);
+    state.loadedModules.clear();
     state.roadmap = {
       id: `share_${token}`,
       topic: data.topic,
       title: data.title,
       language: data.language,
+      isRtl: state.isRtl,
       level: data.level,
       depthMode: data.depthMode,
       progressPct: data.progressPct,
+      groundingEnabled: data.groundingEnabled !== undefined ? Boolean(data.groundingEnabled) : true,
+      codeVerificationEnabled: Boolean(data.codeVerificationEnabled),
+      youtubeUrl: data.youtubeUrl || null,
+      videoTimestamps: Array.isArray(data.videoTimestamps) ? data.videoTimestamps : [],
       graph: data.graph,
     };
+    if (data.cachedModules && typeof data.cachedModules === 'object') {
+      for (const [modId, modPayload] of Object.entries(data.cachedModules)) {
+        if (modPayload && typeof modPayload === 'object') {
+          state.loadedModules.set(modId, modPayload);
+        }
+      }
+    }
     $('share-banner').hidden = false;
     $('share-banner-title').textContent = data.title;
     $('view-intake').hidden = true;
     $('view-workspace').hidden = false;
     $('mobile-tab-bar').hidden = false;
     renderWorkspace();
-    const first = data.graph.modules?.[0];
-    if (first) await openModule(first);
+    const targetModuleId = new URLSearchParams(window.location.search).get('m');
+    const initialMod =
+      (targetModuleId && data.graph.modules?.find((m) => m.id === targetModuleId)) ||
+      data.graph.modules?.[0];
+    if (initialMod) await openModule(initialMod);
     return true;
   } catch {
     return false;
@@ -2485,7 +2510,11 @@ function bindEvents() {
 
   $('btn-clone-shared').addEventListener('click', async () => {
     if (!state.shareToken) return;
+    const sharedModules = Array.from(state.loadedModules.entries());
     const res = await apiPostJson(`/api/share/${state.shareToken}/clone`, {});
+    for (const [modId, modData] of sharedModules) {
+      await saveLocalModule(res.roadmapId, modId, modData);
+    }
     history.replaceState({}, '', '/');
     await loadSavedRoadmap(res.roadmapId);
   });

@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 use App\Config\Env;
 use App\Controller\HistoryController;
 use App\Controller\RoadmapController;
+use App\Controller\ShareController;
 use App\Database\Connection;
 use App\Gemini\SchemaDefinitions;
 use App\Http\CsrfGuard;
@@ -403,6 +404,35 @@ assertTrue(
     && !str_contains($clean, 'supersecret'),
     'LogRedactor masks API keys, OAuth secrets, Bearer tokens, and DB passwords'
 );
+
+fwrite(STDOUT, "\n6. Public Share Cached Modules & Snapshot Persistence\n");
+
+$shareRow = RoadmapController::findOwnedRoadmap($rmId2, $userTenant);
+assertTrue($shareRow !== null, 'Shared target roadmap exists');
+$shareToken = bin2hex(random_bytes(16));
+$pdo->prepare('UPDATE roadmaps SET share_token = ?, is_public_share = 1 WHERE id = ?')->execute([$shareToken, $rmId2]);
+
+// Cache mod_1 in standard module cache (simulating previously generated module)
+$circMod1Key = TopicCanonicalizer::buildCacheKey('module', 'Circular Economy', 'mod_1_Variables', 'standard', 'beginner', [], 'en', true, false, null);
+MetricsRecorder::putCachedContent($circMod1Key, 'module', 'circular-economy', 'Variables', 'en', $moduleFixture, [['title' => 'Docs', 'url' => 'https://example.com/docs']], false);
+
+// Snapshot mod_2 directly via persistShareContext (simulating materialContext / client-loaded module)
+ShareController::persistShareContext($shareToken, $shareRow, [
+    'groundingEnabled' => false,
+    'codeVerificationEnabled' => true,
+    'modules' => [
+        'mod_2' => $moduleFixture + ['sources' => [['title' => 'Safe Ref', 'url' => 'https://example.com/safe'], ['title' => 'Bad Ref', 'url' => 'javascript:alert(1)']]],
+        'mod_unknown' => $moduleFixture,
+    ],
+]);
+
+$publicPayload = ShareController::buildPublicSharePayload($shareToken);
+assertTrue(is_array($publicPayload), 'Public share payload builds cleanly');
+assertTrue($publicPayload['groundingEnabled'] === false && $publicPayload['codeVerificationEnabled'] === true, 'Share metadata persists grounding & code verification flags');
+assertTrue(isset($publicPayload['cachedModules']['mod_1']) && $publicPayload['cachedModules']['mod_1']['summary'] === $moduleFixture['summary'], 'Public share resolves previously cached module content');
+assertTrue(isset($publicPayload['cachedModules']['mod_2']) && $publicPayload['cachedModules']['mod_2']['summary'] === $moduleFixture['summary'], 'Public share resolves snapshotted module content');
+assertTrue(count($publicPayload['cachedModules']['mod_2']['sources'] ?? []) === 1 && ($publicPayload['cachedModules']['mod_2']['sources'][0]['url'] ?? '') === 'https://example.com/safe', 'Share snapshot filters non-HTTPS sources');
+assertTrue(!isset($publicPayload['cachedModules']['mod_unknown']), 'Share snapshot rejects module IDs not in roadmap graph');
 
 fwrite(STDOUT, "\nSummary: {$passed} passed, {$failed} failed.\n");
 exit($failed > 0 ? 1 : 0);
