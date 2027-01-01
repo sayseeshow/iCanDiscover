@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Turn any topic or study material into an illustrated Skill Graph with grounded modules, adaptive quizzes, and AI remediation.">
+  <title>iCanDiscover — Adaptive Skill Graph Learning Engine</title>
+  <link rel="stylesheet" href="/assets/css/variables.css">
+  <link rel="stylesheet" href="/assets/css/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#app-main" id="skip-to-main">Skip to main content</a>
+
+  <header class="app-header" role="banner">
+    <div class="header-inner">
+      <button type="button" class="brand-btn" id="btn-home" aria-label="iCanDiscover Home">
+        <span class="brand-mark" id="brand-icon-slot" aria-hidden="true"></span>
+        <span class="brand-name">iCanDiscover</span>
+      </button>
+
+      <nav class="header-actions" aria-label="Application controls">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-history">
+          <span class="btn-icon" data-icon="history" aria-hidden="true"></span>
+          <span data-i18n="nav.history">My Roadmaps</span>
+        </button>
+
+        <div class="lang-switch" role="group" aria-label="Interface language">
+          <button type="button" class="lang-btn" id="btn-lang-en" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" id="btn-lang-fr" data-lang="fr">FR</button>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-icon-only" id="btn-theme-toggle" aria-label="Toggle dark mode">
+          <span class="btn-icon" data-icon="moon" aria-hidden="true"></span>
+        </button>
+
+        <div id="auth-slot" class="auth-slot" hidden></div>
+      </nav>
+    </div>
+  </header>
+
+  <div id="lang-mismatch-banner" class="banner banner-info" role="status" hidden>
+    <span id="lang-mismatch-text"></span>
+    <div class="banner-actions">
+      <button type="button" class="btn btn-primary btn-xs" id="btn-lang-switch-accept" data-i18n="banner.switch">Switch</button>
+      <button type="button" class="btn btn-ghost btn-xs" id="btn-lang-switch-keep" data-i18n="banner.keep">Keep current</button>
+    </div>
+  </div>
+
+  <div id="rate-limit-banner" class="banner banner-warn" role="alert" hidden>
+    <span id="rate-limit-text"></span>
+    <div class="banner-actions">
+      <button type="button" class="btn btn-primary btn-xs" id="btn-rate-demo-fallback" data-i18n="banner.tryDemo">Try Instant Demo</button>
+      <button type="button" class="btn btn-ghost btn-xs" id="btn-rate-dismiss" aria-label="Dismiss">&times;</button>
+    </div>
+  </div>
+
+  <main id="app-main" class="app-main" tabindex="-1">
+    <!-- Intake / Landing View -->
+    <section id="view-intake" class="view-intake">
+      <div class="intake-hero">
+        <span class="hero-badge" data-i18n="hero.badge">Visual Skill Graph • Zero Chatbot</span>
+        <h1 class="hero-title" data-i18n="hero.title">Master any topic through a live, self-healing Skill Graph.</h1>
+        <p class="hero-subtitle" data-i18n="hero.subtitle">Turn a question, study photo, PDF, web article, or YouTube lecture into structured modules, interactive SVG diagrams, and adaptive remediation.</p>
+      </div>
+
+      <form id="intake-form" class="intake-card" novalidate>
+        <label for="topic-input" class="sr-only" data-i18n="intake.label">What do you want to discover or master today?</label>
+        <div class="topic-row">
+          <input
+            type="text"
+            id="topic-input"
+            class="topic-input"
+            maxlength="500"
+            autocomplete="off"
+            data-i18n-placeholder="intake.placeholder"
+            placeholder="What do you want to discover or master today?"
+          >
+          <button type="button" class="btn btn-ghost btn-icon-only" id="btn-voice-dictate" hidden aria-label="Voice dictation">
+            <span class="btn-icon" data-icon="mic" aria-hidden="true"></span>
+          </button>
+          <button type="submit" class="btn btn-primary btn-lg" id="btn-scope-submit">
+            <span class="btn-icon" data-icon="sparkles" aria-hidden="true"></span>
+            <span data-i18n="intake.submit">Build Skill Graph</span>
+          </button>
+        </div>
+
+        <div class="intake-options">
+          <div class="depth-selector" role="radiogroup" aria-label="Curriculum depth">
+            <button type="button" class="chip chip-active" data-depth="standard" aria-pressed="true" data-i18n="depth.standard">Full Path (4–6 modules)</button>
+            <button type="button" class="chip" data-depth="express" aria-pressed="false" data-i18n="depth.express">Express Discovery (3 modules)</button>
+          </div>
+
+          <label class="toggle-inline">
+            <input type="checkbox" id="chk-grounding" checked>
+            <span data-i18n="intake.grounding">Verified Web Sources</span>
+          </label>
+        </div>
+
+        <div class="material-bar">
+          <button type="button" class="btn btn-ghost btn-sm material-toggle" id="btn-toggle-media" aria-expanded="false">
+            <span class="btn-icon" data-icon="paperclip" aria-hidden="true"></span>
+            <span data-i18n="intake.attachMaterial">Compile Photo / PDF / YouTube / Web URL</span>
+          </button>
+
+          <div id="material-panel" class="material-panel" hidden>
+            <div class="material-grid">
+              <div class="material-field">
+                <label for="file-input" class="field-label" data-i18n="intake.fileLabel">Study Photo or PDF (&le; 4 MB)</label>
+                <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,application/pdf">
+                <span id="file-status" class="field-hint"></span>
+              </div>
+              <div class="material-field">
+                <label for="youtube-input" class="field-label" data-i18n="intake.youtubeLabel">Public YouTube URL</label>
+                <input type="url" id="youtube-input" class="text-input" placeholder="https://www.youtube.com/watch?v=...">
+              </div>
+              <div class="material-field">
+                <label for="source-url-input" class="field-label" data-i18n="intake.webUrlLabel">Public Web Article URL (https://)</label>
+                <input type="url" id="source-url-input" class="text-input" placeholder="https://...">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="privacy-note" data-i18n="intake.privacyNote">Free demo mode: do not enter personal or confidential data.</p>
+      </form>
+
+      <div class="demo-section">
+        <p class="demo-heading" data-i18n="demo.heading">Instant Start (Try Demo in 1 click):</p>
+        <div id="demo-buttons" class="demo-buttons"></div>
+      </div>
+
+      <!-- Express Scoping / Safety Refusal Card -->
+      <section id="view-scoping" class="scoping-card" hidden aria-live="polite"></section>
+    </section>
+
+    <!-- Shared Read-Only Banner -->
+    <section id="share-banner" class="share-banner" hidden>
+      <div class="share-banner-info">
+        <strong id="share-banner-title"></strong>
+        <span data-i18n="share.readonlyHint">Read-only shared Skill Graph</span>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-clone-shared">
+        <span class="btn-icon" data-icon="copy" aria-hidden="true"></span>
+        <span data-i18n="share.cloneBtn">Clone &amp; Learn</span>
+      </button>
+    </section>
+
+    <!-- Main Interactive Workspace (Split Desktop / Adaptive Tablet / Tabbed Mobile) -->
+    <section id="view-workspace" class="workspace" hidden>
+      <div class="workspace-toolbar">
+        <div class="toolbar-meta">
+          <h2 id="ws-title" class="ws-title"></h2>
+          <div class="ws-progress-wrap">
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ws-progress-bar">
+              <div class="progress-fill" id="ws-progress-fill"></div>
+            </div>
+            <span id="ws-progress-text" class="ws-progress-text">0%</span>
+            <span id="ws-time-remaining" class="ws-time-pill"></span>
+          </div>
+        </div>
+
+        <div class="toolbar-actions">
+          <label class="toggle-inline toggle-compact" title="Preview any module freely">
+            <input type="checkbox" id="chk-free-explore">
+            <span data-i18n="ws.freeExplore">Free Explore</span>
+          </label>
+
+          <div class="export-group">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-md" data-i18n="ws.exportMd">Export .md</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-anki" data-i18n="ws.exportAnki">Anki .csv</button>
+          </div>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-share-roadmap">
+            <span class="btn-icon" data-icon="share" aria-hidden="true"></span>
+            <span data-i18n="ws.share">Share</span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-sm tablet-graph-toggle" id="btn-tablet-graph-toggle">
+            <span class="btn-icon" data-icon="graph" aria-hidden="true"></span>
+            <span data-i18n="tabs.graph">Graph</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="workspace-grid" id="workspace-grid">
+        <!-- Left Column: Skill Graph DAG -->
+        <aside id="pane-graph" class="pane pane-graph" aria-label="Interactive Skill Graph">
+          <div class="pane-header">
+            <h3 class="pane-title" data-i18n="graph.title">Skill Graph</h3>
+            <div class="zoom-controls" role="group" aria-label="Graph zoom controls">
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-out" aria-label="Zoom out">&minus;</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-reset" data-i18n="graph.recenter">Recenter</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="skill-graph-wrap" class="svg-viewport" tabindex="0"></div>
+          <div class="graph-legend" id="graph-legend"></div>
+          <div id="graph-live-region" class="sr-only" aria-live="polite"></div>
+        </aside>
+
+        <!-- Right Column: Active Module & Concept Lab -->
+        <div id="pane-right" class="pane-right">
+          <article id="pane-module" class="pane pane-module" aria-live="polite"></article>
+
+          <aside id="pane-concept-lab" class="pane pane-concept-lab" aria-label="Concept Lab">
+            <div class="concept-lab-header">
+              <div>
+                <h3 class="pane-title" data-i18n="lab.title">Concept Lab</h3>
+                <p class="lab-subtitle" id="lab-focus-label" data-i18n="lab.subtitle">One-shot visual probes (zero chat)</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-lab-clear-focus" hidden data-i18n="lab.resetFocus">Whole Module</button>
+            </div>
+            <div class="lab-actions" id="lab-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="analogy" data-i18n="lab.analogy">Another Analogy</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="edge_case" data-i18n="lab.edgeCase">Real-World Edge Case</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="recall_challenge" data-i18n="lab.recall">Active Recall Challenge</button>
+            </div>
+            <div id="lab-result" class="lab-result" aria-live="polite"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Fixed Bottom Navigation Bar (< 768px) -->
+  <nav id="mobile-tab-bar" class="mobile-tab-bar" aria-label="Mobile workspace navigation" hidden>
+    <button type="button" class="mobile-tab is-active" data-mobile-tab="graph">
+      <span class="btn-icon" data-icon="graph" aria-hidden="true"></span>
+      <span data-i18n="tabs.graph">Graph</span>
+    </button>
+    <button type="button" class="mobile-tab" data-mobile-tab="module">
+      <span class="btn-icon" data-icon="book" aria-hidden="true"></span>
+      <span data-i18n="tabs.module">Module</span>
+    </button>
+    <button type="button" class="mobile-tab" data-mobile-tab="lab">
+      <span class="btn-icon" data-icon="flask" aria-hidden="true"></span>
+      <span data-i18n="tabs.lab">Concept Lab</span>
+    </button>
+    <button type="button" class="mobile-tab" data-mobile-tab="history">
+      <span class="btn-icon" data-icon="history" aria-hidden="true"></span>
+      <span data-i18n="tabs.history">History</span>
+    </button>
+  </nav>
+
+  <!-- Footer: Open Source & AI Disclosures + Gemini Pipeline Modal Trigger -->
+  <footer class="app-footer" role="contentinfo">
+    <div class="footer-inner">
+      <p class="disclosures-text" data-i18n="footer.disclosures">
+        Open Source (GNU AGPL-3.0) • Pure PHP 8.2+ &amp; native Web Standards (zero third-party frameworks/packages, zero starter templates, no local Gemma 4). Powered runtime by Google Gemini API (v1beta) &amp; Google Search Grounding.
+      </p>
+      <button type="button" class="btn btn-ghost btn-xs" id="btn-open-pipeline">
+        <span class="btn-icon" data-icon="cpu" aria-hidden="true"></span>
+        <span data-i18n="footer.pipeline">Gemini Pipeline</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Modals: History, Share, Gemini Pipeline -->
+  <dialog id="modal-history" class="modal" aria-labelledby="modal-history-title">
+    <div class="modal-header">
+      <h3 id="modal-history-title" data-i18n="nav.history">My Roadmaps</h3>
+      <button type="button" class="btn btn-ghost btn-xs modal-close" data-close-modal="modal-history" aria-label="Close">&times;</button>
+    </div>
+    <div id="history-list" class="modal-body"></div>
+  </dialog>
+
+  <dialog id="modal-share" class="modal" aria-labelledby="modal-share-title">
+    <div class="modal-header">
+      <h3 id="modal-share-title" data-i18n="share.modalTitle">Share Skill Graph</h3>
+      <button type="button" class="btn btn-ghost btn-xs modal-close" data-close-modal="modal-share" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p data-i18n="share.modalDesc">Anyone with this link can inspect your Skill Graph in read-only mode or clone it into their own session.</p>
+      <div class="share-link-row">
+        <input type="text" id="share-url-output" class="text-input" readonly>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-copy-share-url" data-i18n="share.copy">Copy Link</button>
+      </div>
+      <p id="share-copy-status" class="field-hint" aria-live="polite"></p>
+    </div>
+  </dialog>
+
+  <dialog id="modal-pipeline" class="modal modal-wide" aria-labelledby="modal-pipeline-title">
+    <div class="modal-header">
+      <h3 id="modal-pipeline-title" data-i18n="pipeline.title">Gemini API Runtime Pipeline</h3>
+      <button type="button" class="btn btn-ghost btn-xs modal-close" data-close-modal="modal-pipeline" aria-label="Close">&times;</button>
+    </div>
+    <div id="pipeline-body" class="modal-body mono-body"></div>
+  </dialog>
+
+  <script type="module" src="/assets/js/app.js"></script>
+</body>
+</html>
