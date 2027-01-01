@@ -5,7 +5,9 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg-page);
+  background-color: var(--bg-page);
+  background-image: radial-gradient(ellipse 85% 380px at 50% -40px, var(--accent-soft), transparent 72%);
+  background-repeat: no-repeat;
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.6;
@@ -257,8 +259,9 @@ html, body {
 .intake-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 1.35rem;
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-xl);
+  padding: 1.5rem;
   box-shadow: var(--shadow-md);
 }
 .topic-row {
@@ -424,37 +427,76 @@ html, body {
   border-radius: 999px;
 }
 .intake-how-grid {
-  margin-top: 2rem;
+  margin-top: 2.2rem;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: 1rem;
 }
 .how-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
+  border-top: 3px solid var(--accent);
   border-radius: var(--radius-md);
-  padding: 1rem 1.05rem;
+  padding: 1.2rem 1.25rem;
   box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.how-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.how-card-1 {
+  border-top-color: var(--accent);
+}
+.how-card-2 {
+  border-top-color: var(--indigo);
+}
+.how-card-3 {
+  border-top-color: var(--emerald);
+}
+.how-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .how-num {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   font-family: var(--font-mono);
   font-size: 0.76rem;
   font-weight: 700;
   color: var(--accent-text);
   background: var(--accent-soft);
-  padding: 0.15rem 0.45rem;
+  padding: 0.18rem 0.5rem;
   border-radius: var(--radius-xs);
-  margin-bottom: 0.45rem;
+}
+.how-card-2 .how-num {
+  color: var(--indigo-text);
+  background: var(--node-progress-bg);
+}
+.how-card-3 .how-num {
+  color: var(--emerald-text);
+  background: var(--emerald-soft);
+}
+.how-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
 }
 .how-title {
-  margin: 0 0 0.25rem;
-  font-size: 0.96rem;
+  margin: 0.1rem 0 0;
+  font-size: 1rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .how-desc {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--text-secondary);
 }
 @media (max-width: 767px) {
@@ -538,20 +580,69 @@ html, body {
 }
 
 .demo-section {
-  margin-top: 1.5rem;
+  margin-top: 1.75rem;
   text-align: center;
 }
 .demo-heading {
-  margin: 0 0 0.65rem;
+  margin: 0 0 0.75rem;
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
 .demo-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.demo-card-btn {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 0.65rem;
+  width: 100%;
+  min-height: 54px;
+  padding: 0.65rem 0.9rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.demo-card-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-sm);
+}
+.demo-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.demo-card-label {
+  flex: 1;
+  min-width: 0;
+}
+.demo-card-arrow {
+  color: var(--text-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+@media (max-width: 767px) {
+  .demo-buttons {
+    grid-template-columns: 1fr;
+  }
 }
 
 .scoping-card {

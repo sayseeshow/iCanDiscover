@@ -7,6 +7,9 @@ ServerSignature Off
     # Block hidden files and directories (.git, .env, .htaccess, etc.)
     RewriteRule (^|/)\. - [F,L]
 
+    # Versioned asset prefix for cache-busting ES module graphs (/assets/v<tag>/...)
+    RewriteRule ^assets/v[0-9A-Za-z]+/(.*)$ assets/$1 [L]
+
     # Route all /api/* requests to the PHP front controller
     RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 
@@ -22,4 +25,7 @@ ServerSignature Off
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' https://accounts.google.com wss://generativelanguage.googleapis.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    <FilesMatch "\.(html)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </FilesMatch>
 </IfModule>

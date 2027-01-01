@@ -29,6 +29,24 @@ if (PHP_SAPI === 'cli-server') {
     $uriPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
     if (!str_starts_with($uriPath, '/api')) {
         $publicDir = dirname(__DIR__);
+        if (preg_match('#^/assets/v[0-9A-Za-z]+/(.+)$#', $uriPath, $m) === 1) {
+            $assetPath = realpath($publicDir . '/assets/' . $m[1]);
+            $assetsRoot = realpath($publicDir . '/assets');
+            if ($assetPath !== false && $assetsRoot !== false && str_starts_with($assetPath, $assetsRoot) && is_file($assetPath)) {
+                $ext = strtolower(pathinfo($assetPath, PATHINFO_EXTENSION));
+                $mime = match ($ext) {
+                    'css' => 'text/css; charset=utf-8',
+                    'js', 'mjs' => 'application/javascript; charset=utf-8',
+                    'svg' => 'image/svg+xml',
+                    'png' => 'image/png',
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    default => 'application/octet-stream',
+                };
+                header('Content-Type: ' . $mime);
+                readfile($assetPath);
+                return true;
+            }
+        }
         $target = $publicDir . $uriPath;
         if ($uriPath !== '/' && is_file($target)) {
             return false;

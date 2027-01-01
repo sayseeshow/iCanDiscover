@@ -271,14 +271,17 @@ export function applyDomTranslations(lang) {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-i18n]')) {
     const key = el.getAttribute('data-i18n');
-    el.textContent = t(lang, key);
+    const val = t(lang, key);
+    if (val && val !== key) el.textContent = val;
   }
   for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
     const key = el.getAttribute('data-i18n-placeholder');
-    el.setAttribute('placeholder', t(lang, key));
+    const val = t(lang, key);
+    if (val && val !== key) el.setAttribute('placeholder', val);
   }
   for (const el of document.querySelectorAll('[data-i18n-title]')) {
     const key = el.getAttribute('data-i18n-title');
-    el.setAttribute('title', t(lang, key));
+    const val = t(lang, key);
+    if (val && val !== key) el.setAttribute('title', val);
   }
 }

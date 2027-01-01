@@ -234,13 +234,17 @@ function renderDemoButtons() {
   for (const d of demos) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-secondary btn-sm';
+    btn.className = 'demo-card-btn';
     const iconWrap = document.createElement('span');
-    iconWrap.className = 'btn-icon';
-    iconWrap.appendChild(createIcon(d.icon || 'sparkles', 16));
+    iconWrap.className = 'demo-card-icon';
+    iconWrap.appendChild(createIcon(d.icon || 'sparkles', 18));
     const txt = document.createElement('span');
+    txt.className = 'demo-card-label';
     txt.textContent = state.uiLang === 'fr' ? d.labelFr : d.labelEn;
-    btn.append(iconWrap, txt);
+    const arr = document.createElement('span');
+    arr.className = 'demo-card-arrow';
+    arr.appendChild(createIcon('arrowRight', 15));
+    btn.append(iconWrap, txt, arr);
     btn.addEventListener('click', () => startDemo(d));
     container.appendChild(btn);
   }
