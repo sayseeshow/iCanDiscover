@@ -290,7 +290,8 @@ export class SkillGraphRenderer {
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svg.setAttribute('role', 'region');
     svg.setAttribute('aria-label', t(this.lang, 'graph.title'));
-    const aspect = Math.max(0.75, Math.min(2.2, width / Math.max(1, height)));
+    const maxAspect = isMobile ? 2.0 : 4.6;
+    const aspect = Math.max(0.75, Math.min(maxAspect, width / Math.max(1, height)));
     this.container.style.aspectRatio = String(aspect);
 
     const defs = document.createElementNS(SVG_NS, 'defs');
@@ -435,10 +436,10 @@ export class SkillGraphRenderer {
     rect.setAttribute('y', String(pos.y));
     rect.setAttribute('width', String(pos.w));
     rect.setAttribute('height', String(pos.h));
-    rect.setAttribute('rx', '11');
+    rect.setAttribute('rx', '14');
     rect.setAttribute('fill', style.bg);
     rect.setAttribute('stroke', style.border);
-    rect.setAttribute('stroke-width', isSelected ? '2.8' : '1.8');
+    rect.setAttribute('stroke-width', isSelected ? '2.6' : '1.6');
     if (style.dash) rect.setAttribute('stroke-dasharray', style.dash);
     g.appendChild(rect);
 

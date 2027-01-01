@@ -45,7 +45,7 @@ export async function runTests() {
     const keys = [
       'intake.emptyError', 'intake.fileTooLarge', 'intake.fileInvalidType', 'intake.recentHeading',
       'how.step1Title', 'how.step2Title', 'how.step3Title',
-      'ws.newTopic', 'ws.streamingInit', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
+      'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
       'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.focusPrefix', 'lab.hide',
       'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'history.deleted',

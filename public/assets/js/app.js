@@ -23,6 +23,7 @@ const state = {
   isShareReadOnly: false,
   shareToken: null,
   freeExplore: false,
+  graphCollapsed: localStorage.getItem('icd_graph_collapsed') === '1',
   busy: false,
   pipelineLog: [],
   preloadTimer: null,
@@ -143,6 +144,8 @@ function setLanguage(lang) {
   $('btn-lang-fr').setAttribute('aria-pressed', String(state.uiLang === 'fr'));
   renderDemoButtons();
   renderGraphLegend();
+  applyGraphCollapseState();
+  renderModuleStepper();
   if (graphRenderer) {
     graphRenderer.setLanguage(state.uiLang);
     if (state.roadmap) graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
@@ -566,6 +569,7 @@ async function generateRoadmap(payload) {
   $('ws-title').textContent = payload.topic;
   $('ws-stream-text').textContent = t(state.uiLang, 'ws.streamingInit');
   $('ws-stream-banner').hidden = false;
+  $('ws-module-stepper')?.replaceChildren();
   renderSkeleton($('skill-graph-wrap'));
   renderSkeleton($('pane-module'));
   renderLabEmptyState();
@@ -647,6 +651,70 @@ function updateProgressAndUnlock() {
     .filter((m) => m.status !== 'mastered')
     .reduce((acc, m) => acc + (m.estimatedMinutes || 8), 0);
   $('ws-time-remaining').textContent = `~${remainingMin} min`;
+  renderModuleStepper();
+}
+
+function applyGraphCollapseState() {
+  const grid = $('workspace-grid');
+  const toggleBtn = $('btn-graph-toggle');
+  const toggleLbl = $('btn-graph-toggle-label');
+  if (!grid || !toggleBtn) return;
+  grid.classList.toggle('is-graph-collapsed', Boolean(state.graphCollapsed));
+  toggleBtn.setAttribute('aria-expanded', String(!state.graphCollapsed));
+  if (toggleLbl) {
+    toggleLbl.textContent = t(state.uiLang, state.graphCollapsed ? 'ws.showGraph' : 'ws.hideGraph');
+  }
+}
+
+function renderModuleStepper() {
+  const nav = $('ws-module-stepper');
+  if (!nav) return;
+  nav.setAttribute('aria-label', t(state.uiLang, 'ws.moduleStepper'));
+  nav.replaceChildren();
+  const mods = state.roadmap?.graph?.modules || [];
+  if (mods.length === 0) return;
+
+  let coreIdx = 0;
+  mods.forEach((mod) => {
+    const isRem = Boolean(mod.isRemediation);
+    if (!isRem) coreIdx++;
+    const isActive = state.activeModuleId === mod.id;
+    const isMastered = mod.status === 'mastered';
+    const isLocked = mod.status === 'locked' && !state.freeExplore && !state.isShareReadOnly;
+
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'stepper-pill';
+    if (isActive) pill.classList.add('is-active');
+    if (isMastered) pill.classList.add('is-mastered');
+    if (isLocked) pill.classList.add('is-locked');
+    if (isRem) pill.classList.add('is-remediation');
+    pill.setAttribute('aria-current', isActive ? 'step' : 'false');
+    pill.setAttribute('title', mod.title);
+
+    const num = document.createElement('span');
+    num.className = 'stepper-pill-num';
+    if (isMastered) {
+      num.appendChild(createIcon('check', 12));
+    } else if (isLocked) {
+      num.appendChild(createIcon('lock', 12));
+    } else if (isRem) {
+      num.textContent = '↺';
+    } else {
+      num.textContent = String(coreIdx);
+    }
+
+    const title = document.createElement('span');
+    title.className = 'stepper-pill-title';
+    title.textContent = mod.title;
+
+    pill.append(num, title);
+    pill.addEventListener('click', () => openModule(mod));
+    nav.appendChild(pill);
+    if (isActive && typeof pill.scrollIntoView === 'function') {
+      pill.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+  });
 }
 
 function renderWorkspace() {
@@ -654,6 +722,7 @@ function renderWorkspace() {
   $('ws-title').textContent = state.roadmap.title || state.roadmap.topic;
   updateProgressAndUnlock();
   renderGraphLegend();
+  applyGraphCollapseState();
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
   if (window.innerWidth < 768) {
     setMobileTab('module');
@@ -706,6 +775,7 @@ async function openModule(mod, forceLive = false) {
     mod.status = 'in_progress';
     saveLocalRoadmap(state.roadmap);
   }
+  renderModuleStepper();
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
   if (window.innerWidth < 768 && $('view-workspace').classList.contains('mobile-active-graph')) {
     setMobileTab('module');
@@ -2212,6 +2282,7 @@ function bindEvents() {
   $('chk-free-explore').addEventListener('change', (e) => {
     state.freeExplore = e.target.checked;
     if (state.freeExplore) $('graph-locked-notice').hidden = true;
+    renderModuleStepper();
     if (state.roadmap && state.activeModuleId) renderActiveModule();
   });
 
@@ -2234,9 +2305,13 @@ function bindEvents() {
     await loadSavedRoadmap(res.roadmapId);
   });
 
-  $('btn-tablet-graph-toggle').addEventListener('click', () => {
-    const collapsed = $('workspace-grid').classList.toggle('is-graph-collapsed');
-    $('btn-tablet-graph-toggle').setAttribute('aria-expanded', String(!collapsed));
+  $('btn-graph-toggle').addEventListener('click', () => {
+    state.graphCollapsed = !state.graphCollapsed;
+    localStorage.setItem('icd_graph_collapsed', state.graphCollapsed ? '1' : '0');
+    applyGraphCollapseState();
+    if (!state.graphCollapsed && graphRenderer && state.roadmap) {
+      graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+    }
   });
 
   // Concept Lab probes

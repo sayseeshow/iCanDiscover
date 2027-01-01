@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { createIcon } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -178,11 +179,12 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
   toolbar.className = 'diagram-toolbar';
 
   const title = document.createElement('strong');
+  title.className = 'diagram-title';
   title.textContent = diagram?.title || t(lang, 'module.diagram');
   toolbar.appendChild(title);
 
   const controls = document.createElement('div');
-  controls.className = 'zoom-controls';
+  controls.className = 'diagram-controls-bar';
 
   const isGraphType = diagram?.type === 'concept_map' || diagram?.type === 'flowchart';
   const hasNodes = Array.isArray(diagram?.nodes) && diagram.nodes.length > 0;
@@ -218,10 +220,15 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
   const hasFallback = Array.isArray(diagram?.fallbackNodes) && diagram.fallbackNodes.length > 0;
   const btnToggleView = document.createElement('button');
   btnToggleView.type = 'button';
-  btnToggleView.className = 'btn btn-ghost btn-xs';
-  btnToggleView.textContent = t(lang, 'module.listView');
+  btnToggleView.className = 'btn btn-ghost btn-xs diagram-action-btn';
+  btnToggleView.append(createIcon('list', 14), document.createTextNode(t(lang, 'module.listView')));
 
   if (isGraphType && hasNodes) {
+    const zoomPill = document.createElement('div');
+    zoomPill.className = 'segmented-zoom';
+    zoomPill.setAttribute('role', 'group');
+    zoomPill.setAttribute('aria-label', 'Diagram zoom controls');
+
     const btnOut = document.createElement('button');
     btnOut.type = 'button';
     btnOut.className = 'btn btn-ghost btn-xs';
@@ -229,17 +236,6 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnOut.textContent = '−';
     btnOut.addEventListener('click', () => {
       scale = Math.max(0.55, Math.round((scale - 0.15) * 100) / 100);
-      applyDiagTransform();
-    });
-
-    const btnReset = document.createElement('button');
-    btnReset.type = 'button';
-    btnReset.className = 'btn btn-ghost btn-xs';
-    btnReset.textContent = t(lang, 'graph.recenter');
-    btnReset.addEventListener('click', () => {
-      scale = 1;
-      panX = 0;
-      panY = 0;
       applyDiagTransform();
     });
 
@@ -253,17 +249,36 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       applyDiagTransform();
     });
 
+    const btnReset = document.createElement('button');
+    btnReset.type = 'button';
+    btnReset.className = 'btn btn-ghost btn-xs';
+    btnReset.setAttribute('title', t(lang, 'graph.recenter'));
+    btnReset.setAttribute('aria-label', t(lang, 'graph.recenter'));
+    btnReset.append(createIcon('recenter', 14), document.createTextNode(t(lang, 'graph.recenter')));
+    btnReset.addEventListener('click', () => {
+      scale = 1;
+      panX = 0;
+      panY = 0;
+      applyDiagTransform();
+    });
+
+    zoomPill.append(btnOut, zoomReadout, btnIn, btnReset);
+
+    const actionGroup = document.createElement('div');
+    actionGroup.className = 'diagram-action-group';
+
     const btnDl = document.createElement('button');
     btnDl.type = 'button';
-    btnDl.className = 'btn btn-ghost btn-xs';
-    btnDl.textContent = t(lang, 'module.downloadSvg');
+    btnDl.className = 'btn btn-ghost btn-xs diagram-action-btn';
+    btnDl.setAttribute('title', t(lang, 'module.downloadSvg'));
+    btnDl.append(createIcon('download', 14), document.createTextNode('SVG'));
     btnDl.addEventListener('click', () => {
       if (activeSvg) downloadTrustedSvg(activeSvg, 'icandiscover-diagram.svg');
     });
 
-    controls.append(btnOut, zoomReadout, btnIn, btnReset);
-    if (hasFallback) controls.append(btnToggleView);
-    controls.append(btnDl);
+    if (hasFallback) actionGroup.append(btnToggleView);
+    actionGroup.append(btnDl);
+    controls.append(zoomPill, actionGroup);
   } else if (hasFallback) {
     controls.append(btnToggleView);
   }
@@ -533,7 +548,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       svg.setAttribute('viewBox', `${vbMinX} ${vbMinY} ${vbWidth} ${vbHeight}`);
 
       const viewport = document.createElement('div');
-      viewport.className = 'svg-viewport';
+      viewport.className = 'svg-viewport diagram-svg-viewport';
       const aspect = Math.max(0.75, Math.min(2.3, vbWidth / Math.max(1, vbHeight)));
       viewport.style.aspectRatio = String(aspect);
       viewport.appendChild(svg);
@@ -688,7 +703,10 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
 
   btnToggleView.addEventListener('click', () => {
     showFallbackList = !showFallbackList;
-    btnToggleView.textContent = showFallbackList ? t(lang, 'module.svgView') : t(lang, 'module.listView');
+    btnToggleView.replaceChildren(
+      createIcon(showFallbackList ? 'graph' : 'list', 14),
+      document.createTextNode(showFallbackList ? t(lang, 'module.svgView') : t(lang, 'module.listView'))
+    );
     renderRichView();
   });
 

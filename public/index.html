@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Turn any topic or study material into an illustrated Skill Graph with grounded modules, adaptive quizzes, and AI remediation.">
   <title>iCanDiscover — Adaptive Skill Graph Learning Engine</title>
-  <link rel="stylesheet" href="/assets/v20270101e/css/variables.css">
-  <link rel="stylesheet" href="/assets/v20270101e/css/main.css">
+  <link rel="stylesheet" href="/assets/v20270102a/css/variables.css">
+  <link rel="stylesheet" href="/assets/v20270102a/css/main.css">
 </head>
 <body>
   <a class="skip-link" href="#app-main" id="skip-to-main">Skip to main content</a>
@@ -139,12 +139,14 @@
               data-i18n-placeholder="intake.placeholder"
               placeholder="What do you want to discover or master today?"
             >
-            <button type="button" class="topic-clear-btn" id="btn-topic-clear" hidden aria-label="Clear topic">&times;</button>
+            <div class="topic-input-tools">
+              <button type="button" class="topic-clear-btn" id="btn-topic-clear" hidden aria-label="Clear topic">&times;</button>
+              <button type="button" class="btn btn-ghost btn-icon-only topic-voice-btn" id="btn-voice-dictate" hidden aria-label="Voice dictation">
+                <span class="btn-icon" data-icon="mic" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-icon-only" id="btn-voice-dictate" hidden aria-label="Voice dictation">
-            <span class="btn-icon" data-icon="mic" aria-hidden="true"></span>
-          </button>
-          <button type="submit" class="btn btn-primary btn-lg" id="btn-scope-submit">
+          <button type="submit" class="btn btn-primary btn-lg topic-submit-btn" id="btn-scope-submit">
             <span class="btn-icon" data-icon="sparkles" aria-hidden="true"></span>
             <span data-i18n="intake.submit">Build Skill Graph</span>
           </button>
@@ -152,15 +154,16 @@
         <p id="intake-error" class="inline-error" role="alert" hidden></p>
 
         <div class="intake-options">
-          <div class="depth-selector" role="radiogroup" aria-label="Curriculum depth">
+          <div class="depth-selector segmented-control" role="radiogroup" aria-label="Curriculum depth">
             <button type="button" class="chip chip-active" data-depth="standard" aria-pressed="true" data-i18n="depth.standard">Complete (4–6 steps)</button>
             <button type="button" class="chip" data-depth="express" aria-pressed="false" data-i18n="depth.express">Quick (3 steps)</button>
           </div>
 
           <div class="intake-secondary-actions">
-            <label class="toggle-inline">
-              <input type="checkbox" id="chk-grounding" checked>
-              <span data-i18n="intake.grounding">Web sources</span>
+            <label class="ios-switch">
+              <input type="checkbox" id="chk-grounding" class="ios-switch-input" checked>
+              <span class="ios-switch-track" aria-hidden="true"></span>
+              <span class="ios-switch-label" data-i18n="intake.grounding">Web sources</span>
             </label>
 
             <button type="button" class="btn btn-ghost btn-sm material-toggle" id="btn-toggle-media" aria-expanded="false">
@@ -278,7 +281,7 @@
       </button>
     </section>
 
-    <!-- Main Interactive Workspace (Split Desktop / Adaptive Tablet / Tabbed Mobile) -->
+    <!-- Main Interactive Workspace (Collapsible Top Skill Graph + Centered Module + Docked Concept Lab Rail) -->
     <section id="view-workspace" class="workspace" hidden>
       <div id="ws-stream-banner" class="stream-status-bar" role="status" aria-live="polite" hidden>
         <span class="stream-spinner" aria-hidden="true"></span>
@@ -287,7 +290,13 @@
 
       <div class="workspace-toolbar">
         <div class="toolbar-meta">
-          <h2 id="ws-title" class="ws-title"></h2>
+          <div class="toolbar-title-row">
+            <button type="button" class="btn btn-ghost btn-xs ws-back-btn" id="btn-ws-new" aria-label="New Topic">
+              <span class="btn-icon" data-icon="arrowLeft" aria-hidden="true"></span>
+              <span data-i18n="ws.newTopic">New Topic</span>
+            </button>
+            <h2 id="ws-title" class="ws-title"></h2>
+          </div>
           <div class="ws-progress-wrap">
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ws-progress-bar">
               <div class="progress-fill" id="ws-progress-fill"></div>
@@ -298,45 +307,47 @@
         </div>
 
         <div class="toolbar-actions">
-          <label class="toggle-inline toggle-compact" data-i18n-title="ws.freeExploreHint" title="Preview any module freely without waiting for prerequisites">
-            <input type="checkbox" id="chk-free-explore">
-            <span data-i18n="ws.freeExplore">Free Explore</span>
+          <label class="ios-switch ios-switch-compact" data-i18n-title="ws.freeExploreHint" title="Preview any module freely without waiting for prerequisites">
+            <input type="checkbox" id="chk-free-explore" class="ios-switch-input">
+            <span class="ios-switch-track" aria-hidden="true"></span>
+            <span class="ios-switch-label" data-i18n="ws.freeExplore">Free Explore</span>
           </label>
 
           <div class="export-group">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-md">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-export-md">
               <span class="btn-icon" data-icon="download" aria-hidden="true"></span>
               <span data-i18n="ws.exportMd">Export .md</span>
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-anki">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-export-anki">
               <span class="btn-icon" data-icon="download" aria-hidden="true"></span>
               <span data-i18n="ws.exportAnki">Anki .csv</span>
             </button>
           </div>
 
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-share-roadmap">
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-share-roadmap">
             <span class="btn-icon" data-icon="share" aria-hidden="true"></span>
             <span data-i18n="ws.share">Share</span>
           </button>
 
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-ws-new">
-            <span class="btn-icon" data-icon="arrowLeft" aria-hidden="true"></span>
-            <span data-i18n="ws.newTopic">New Topic</span>
-          </button>
-
-          <button type="button" class="btn btn-ghost btn-sm tablet-graph-toggle" id="btn-tablet-graph-toggle" aria-expanded="true">
+          <button type="button" class="btn btn-secondary btn-xs ws-graph-toggle" id="btn-graph-toggle" aria-expanded="true" aria-controls="pane-graph">
             <span class="btn-icon" data-icon="graph" aria-hidden="true"></span>
-            <span data-i18n="tabs.graph">Graph</span>
+            <span id="btn-graph-toggle-label" data-i18n="ws.hideGraph">Hide Map</span>
           </button>
         </div>
       </div>
 
+      <!-- Persistent Compact Horizontal Module Stepper -->
+      <nav id="ws-module-stepper" class="module-stepper-bar" aria-label="Module path"></nav>
+
       <div class="workspace-grid" id="workspace-grid">
-        <!-- Left Column: Skill Graph DAG -->
+        <!-- Collapsible Top Skill Graph Bar -->
         <aside id="pane-graph" class="pane pane-graph" aria-label="Interactive Skill Graph">
           <div class="pane-header">
-            <h3 class="pane-title" data-i18n="graph.title">Skill Graph</h3>
-            <div class="zoom-controls" role="group" aria-label="Graph zoom controls">
+            <div class="pane-header-title">
+              <h3 class="pane-title" data-i18n="graph.title">Skill Graph</h3>
+              <div class="graph-legend" id="graph-legend"></div>
+            </div>
+            <div class="zoom-controls segmented-zoom" role="group" aria-label="Graph zoom controls">
               <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-out" aria-label="Zoom out">&minus;</button>
               <span id="graph-zoom-label" class="zoom-readout" aria-hidden="true">100%</span>
               <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-in" aria-label="Zoom in">+</button>
@@ -345,12 +356,11 @@
           </div>
           <div id="skill-graph-wrap" class="svg-viewport" tabindex="0"></div>
           <div id="graph-locked-notice" class="graph-locked-notice" role="status" hidden></div>
-          <div class="graph-legend" id="graph-legend"></div>
           <div id="graph-live-region" class="sr-only" aria-live="polite"></div>
         </aside>
 
-        <!-- Right Column: Active Module & Concept Lab -->
-        <div id="pane-right" class="pane-right">
+        <!-- Main Reading Area: Centered Module Canvas + Docked Right Concept Lab Rail -->
+        <div id="pane-right" class="workspace-content-grid">
           <article id="pane-module" class="pane pane-module" aria-live="polite"></article>
 
           <aside id="pane-concept-lab" class="pane pane-concept-lab" aria-label="Concept Lab">
@@ -449,6 +459,6 @@
     <div id="pipeline-body" class="modal-body mono-body"></div>
   </dialog>
 
-  <script type="module" src="/assets/v20270101e/js/app.js"></script>
+  <script type="module" src="/assets/v20270102a/js/app.js"></script>
 </body>
 </html>
