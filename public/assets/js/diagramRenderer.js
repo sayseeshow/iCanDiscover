@@ -61,21 +61,31 @@ export function downloadTrustedSvg(svgElement, filename = 'diagram.svg') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function wrapTextLines(str, maxChars = 18) {
-  const words = String(str || '').split(/\s+/);
+function wrapTextLines(str, maxChars = 17) {
+  const words = String(str || '').split(/\s+/).filter(Boolean);
   const lines = [];
   let cur = '';
-  for (const w of words) {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
     if ((cur + ' ' + w).trim().length > maxChars && cur) {
       lines.push(cur);
       cur = w;
+      if (lines.length === 2) {
+        const rest = [cur, ...words.slice(i + 1)].join(' ');
+        if (rest.length > 0) {
+          lines[1] = lines[1].slice(0, Math.max(4, maxChars - 1)) + '…';
+        }
+        cur = '';
+        break;
+      }
     } else {
       cur = (cur + ' ' + w).trim();
     }
-    if (lines.length === 2) break;
   }
-  if (cur && lines.length < 2) lines.push(cur);
-  return lines;
+  if (cur && lines.length < 2) {
+    lines.push(cur.length > maxChars + 2 ? cur.slice(0, maxChars) + '…' : cur);
+  }
+  return lines.length > 0 ? lines : ['Node'];
 }
 
 function computeDiagramDag(nodes, edges, isMobile) {
@@ -111,11 +121,12 @@ function computeDiagramDag(nodes, edges, isMobile) {
     cols.get(l).push(n);
   }
 
-  const nodeW = 156;
-  const nodeH = 62;
-  const gapX = isMobile ? 20 : 48;
-  const gapY = isMobile ? 42 : 24;
-  const pad = 20;
+  const hasLabels = (edges || []).some((e) => Boolean(e.label || e.condition));
+  const nodeW = isMobile ? 132 : 142;
+  const nodeH = 48;
+  const gapX = isMobile ? 26 : (hasLabels ? 128 : 64);
+  const gapY = isMobile ? (hasLabels ? 68 : 46) : 34;
+  const pad = 24;
 
   let maxBucket = 1;
   for (const arr of cols.values()) maxBucket = Math.max(maxBucket, arr.length);
@@ -179,11 +190,26 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
   let scale = 1;
   let panX = 0;
   let panY = 0;
+  let vbMinX = 0;
+  let vbMinY = 0;
+  let vbWidth = 320;
+  let vbHeight = 220;
   let activeSvg = null;
   let vpGroup = null;
+  const zoomReadout = document.createElement('span');
+  zoomReadout.className = 'zoom-readout';
+  zoomReadout.textContent = '100%';
 
   function applyDiagTransform() {
-    if (vpGroup) vpGroup.setAttribute('transform', `translate(${panX}, ${panY}) scale(${scale})`);
+    if (vpGroup) {
+      const cx = vbMinX + vbWidth / 2;
+      const cy = vbMinY + vbHeight / 2;
+      vpGroup.setAttribute(
+        'transform',
+        `translate(${cx + panX}, ${cy + panY}) scale(${scale}) translate(${-cx}, ${-cy})`
+      );
+    }
+    zoomReadout.textContent = `${Math.round(scale * 100)}%`;
   }
 
   const contentHost = document.createElement('div');
@@ -202,7 +228,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnOut.setAttribute('aria-label', 'Zoom out');
     btnOut.textContent = '−';
     btnOut.addEventListener('click', () => {
-      scale = Math.max(0.6, Math.round((scale - 0.15) * 100) / 100);
+      scale = Math.max(0.55, Math.round((scale - 0.15) * 100) / 100);
       applyDiagTransform();
     });
 
@@ -223,7 +249,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnIn.setAttribute('aria-label', 'Zoom in');
     btnIn.textContent = '+';
     btnIn.addEventListener('click', () => {
-      scale = Math.min(2.0, Math.round((scale + 0.15) * 100) / 100);
+      scale = Math.min(2.2, Math.round((scale + 0.15) * 100) / 100);
       applyDiagTransform();
     });
 
@@ -235,7 +261,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       if (activeSvg) downloadTrustedSvg(activeSvg, 'icandiscover-diagram.svg');
     });
 
-    controls.append(btnOut, btnReset, btnIn);
+    controls.append(btnOut, zoomReadout, btnIn, btnReset);
     if (hasFallback) controls.append(btnToggleView);
     controls.append(btnDl);
   } else if (hasFallback) {
@@ -308,9 +334,13 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       const nodes = diagram.nodes;
       const edges = Array.isArray(diagram.edges) ? diagram.edges : [];
       const { pos, width, height } = computeDiagramDag(nodes, edges, isMobile);
+      let minX = 0;
+      let minY = 0;
+      let maxX = width;
+      let maxY = height;
 
       const svg = document.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       svg.setAttribute('role', 'img');
       svg.setAttribute('aria-label', diagram.title || 'Concept diagram');
 
@@ -333,6 +363,11 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       vpGroup = g;
       svg.appendChild(g);
 
+      const edgesLayer = document.createElementNS(SVG_NS, 'g');
+      const nodesLayer = document.createElementNS(SVG_NS, 'g');
+      const labelsLayer = document.createElementNS(SVG_NS, 'g');
+      g.append(edgesLayer, nodesLayer, labelsLayer);
+
       const edgeElements = [];
       for (const e of edges) {
         const s = pos.get(e.from);
@@ -340,53 +375,91 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         if (!s || !dPos) continue;
         const p = document.createElementNS(SVG_NS, 'path');
         let pathD = '';
+        let lx = 0;
+        let ly = 0;
+
         if (!isMobile) {
-          const x1 = s.x + s.w;
-          const y1 = s.y + s.h / 2;
-          const x2 = dPos.x;
-          const y2 = dPos.y + dPos.h / 2;
-          const mx = (x1 + x2) / 2;
-          pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+          if (dPos.x > s.x + 10) {
+            const x1 = s.x + s.w;
+            const y1 = s.y + s.h / 2;
+            const x2 = dPos.x;
+            const y2 = dPos.y + dPos.h / 2;
+            const mx = (x1 + x2) / 2;
+            pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+            lx = (x1 + 3 * mx + 3 * mx + x2) / 8;
+            ly = (y1 + 3 * y1 + 3 * y2 + y2) / 8;
+          } else {
+            // Backward or same-column edge: arc cleanly above/below
+            const x1 = s.x + s.w / 2;
+            const y1 = s.y;
+            const x2 = dPos.x + dPos.w / 2;
+            const y2 = dPos.y;
+            const arcY = Math.min(y1, y2) - 34;
+            pathD = `M ${x1} ${y1} C ${x1} ${arcY}, ${x2} ${arcY}, ${x2} ${y2}`;
+            lx = (x1 + x2) / 2;
+            ly = arcY + 12;
+            minY = Math.min(minY, arcY - 16);
+          }
         } else {
-          const x1 = s.x + s.w / 2;
-          const y1 = s.y + s.h;
-          const x2 = dPos.x + dPos.w / 2;
-          const y2 = dPos.y;
-          const my = (y1 + y2) / 2;
-          pathD = `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+          if (dPos.y > s.y + 10) {
+            const x1 = s.x + s.w / 2;
+            const y1 = s.y + s.h;
+            const x2 = dPos.x + dPos.w / 2;
+            const y2 = dPos.y;
+            const my = (y1 + y2) / 2;
+            pathD = `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+            lx = (x1 + 3 * x1 + 3 * x2 + x2) / 8;
+            ly = (y1 + 3 * my + 3 * my + y2) / 8;
+          } else {
+            const x1 = s.x + s.w;
+            const y1 = s.y + s.h / 2;
+            const x2 = dPos.x + dPos.w;
+            const y2 = dPos.y + dPos.h / 2;
+            const arcX = Math.max(x1, x2) + 32;
+            pathD = `M ${x1} ${y1} C ${arcX} ${y1}, ${arcX} ${y2}, ${x2} ${y2}`;
+            lx = arcX - 8;
+            ly = (y1 + y2) / 2;
+            maxX = Math.max(maxX, arcX + 48);
+          }
         }
+
         p.setAttribute('d', pathD);
         p.setAttribute('fill', 'none');
-        p.setAttribute('stroke', 'var(--border-color)');
-        p.setAttribute('stroke-width', '2');
+        p.setAttribute('stroke', 'var(--border-strong)');
+        p.setAttribute('stroke-width', '1.9');
         p.setAttribute('marker-end', 'url(#diag-arrow)');
-        g.appendChild(p);
+        edgesLayer.appendChild(p);
         edgeElements.push({ el: p, from: e.from, to: e.to });
 
         const lblTxt = e.label || e.condition;
         if (lblTxt) {
-          const shortLbl = String(lblTxt).slice(0, 22);
-          const lx = !isMobile ? (s.x + s.w + dPos.x) / 2 : (s.x + s.w / 2 + dPos.x + dPos.w / 2) / 2;
-          const ly = !isMobile ? (s.y + s.h / 2 + dPos.y + dPos.h / 2) / 2 - 4 : (s.y + s.h + dPos.y) / 2;
-          const pillW = Math.max(38, shortLbl.length * 6 + 12);
+          const fullLbl = String(lblTxt).trim();
+          const shortLbl = fullLbl.length > 18 ? `${fullLbl.slice(0, 17)}…` : fullLbl;
+          const pillW = Math.min(114, Math.max(40, shortLbl.length * 5.8 + 12));
+          const lblGroup = document.createElementNS(SVG_NS, 'g');
+          const tip = document.createElementNS(SVG_NS, 'title');
+          tip.textContent = fullLbl;
+          lblGroup.appendChild(tip);
+
           const pill = document.createElementNS(SVG_NS, 'rect');
           pill.setAttribute('x', String(lx - pillW / 2));
-          pill.setAttribute('y', String(ly - 10));
+          pill.setAttribute('y', String(ly - 8.5));
           pill.setAttribute('width', String(pillW));
-          pill.setAttribute('height', '15');
-          pill.setAttribute('rx', '4');
+          pill.setAttribute('height', '17');
+          pill.setAttribute('rx', '5');
           pill.setAttribute('fill', 'var(--bg-card)');
-          pill.setAttribute('stroke', 'var(--border-color)');
+          pill.setAttribute('stroke', 'var(--border-strong)');
           pill.setAttribute('stroke-width', '1');
           const et = document.createElementNS(SVG_NS, 'text');
           et.setAttribute('x', String(lx));
-          et.setAttribute('y', String(ly + 1));
+          et.setAttribute('y', String(ly + 3));
           et.setAttribute('text-anchor', 'middle');
-          et.setAttribute('font-size', '9.5');
+          et.setAttribute('font-size', '9.2');
           et.setAttribute('font-weight', '600');
           et.setAttribute('fill', 'var(--text-secondary)');
           et.textContent = shortLbl;
-          g.append(pill, et);
+          lblGroup.append(pill, et);
+          labelsLayer.appendChild(lblGroup);
         }
       }
 
@@ -400,7 +473,11 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         ng.setAttribute('aria-label', `${n.label}: ${n.description || ''}`);
         ng.style.cursor = 'pointer';
 
-        const rx = n.kind === 'start' || n.kind === 'end' ? '28' : '9';
+        const tip = document.createElementNS(SVG_NS, 'title');
+        tip.textContent = n.label + (n.description ? ` — ${n.description}` : '');
+        ng.appendChild(tip);
+
+        const rx = n.kind === 'start' || n.kind === 'end' ? '22' : '8';
         const baseStroke = n.kind === 'decision' ? 'var(--amber)' : 'var(--accent)';
         const rect = document.createElementNS(SVG_NS, 'rect');
         rect.setAttribute('x', String(np.x));
@@ -410,17 +487,17 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         rect.setAttribute('rx', rx);
         rect.setAttribute('fill', 'var(--bg-card)');
         rect.setAttribute('stroke', baseStroke);
-        rect.setAttribute('stroke-width', '2');
+        rect.setAttribute('stroke-width', '1.8');
         ng.appendChild(rect);
         nodeRects.push({ id: n.id, rect, baseStroke });
 
-        const lines = wrapTextLines(n.label, 18);
+        const lines = wrapTextLines(n.label, 17);
         lines.forEach((line, idx) => {
           const txt = document.createElementNS(SVG_NS, 'text');
           txt.setAttribute('x', String(np.x + np.w / 2));
-          txt.setAttribute('y', String(np.y + (lines.length === 1 ? 35 : 26 + idx * 16)));
+          txt.setAttribute('y', String(np.y + (lines.length === 1 ? 28 : 20 + idx * 14)));
           txt.setAttribute('text-anchor', 'middle');
-          txt.setAttribute('font-size', '12');
+          txt.setAttribute('font-size', '11.2');
           txt.setAttribute('font-weight', '600');
           txt.setAttribute('fill', 'var(--text-primary)');
           txt.textContent = line;
@@ -430,11 +507,11 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         const selectNode = () => {
           for (const edgeObj of edgeElements) {
             const connected = edgeObj.from === n.id || edgeObj.to === n.id;
-            edgeObj.el.setAttribute('stroke', connected ? 'var(--accent)' : 'var(--border-color)');
-            edgeObj.el.setAttribute('stroke-width', connected ? '2.8' : '2');
+            edgeObj.el.setAttribute('stroke', connected ? 'var(--accent)' : 'var(--border-strong)');
+            edgeObj.el.setAttribute('stroke-width', connected ? '2.6' : '1.9');
           }
           for (const nr of nodeRects) {
-            nr.rect.setAttribute('stroke-width', nr.id === n.id ? '3.4' : '2');
+            nr.rect.setAttribute('stroke-width', nr.id === n.id ? '3' : '1.8');
             nr.rect.setAttribute('fill', nr.id === n.id ? 'var(--accent-soft)' : 'var(--bg-card)');
           }
           showInspector(n);
@@ -446,12 +523,19 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
             selectNode();
           }
         });
-        g.appendChild(ng);
+        nodesLayer.appendChild(ng);
       }
+
+      vbMinX = minX;
+      vbMinY = minY;
+      vbWidth = Math.max(300, maxX - minX);
+      vbHeight = Math.max(180, maxY - minY);
+      svg.setAttribute('viewBox', `${vbMinX} ${vbMinY} ${vbWidth} ${vbHeight}`);
 
       const viewport = document.createElement('div');
       viewport.className = 'svg-viewport';
-      viewport.style.minHeight = '240px';
+      const aspect = Math.max(0.75, Math.min(2.3, vbWidth / Math.max(1, vbHeight)));
+      viewport.style.aspectRatio = String(aspect);
       viewport.appendChild(svg);
 
       let dragging = false;
@@ -465,8 +549,12 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       });
       viewport.addEventListener('pointermove', (e) => {
         if (!dragging || !lastPt) return;
-        panX += e.clientX - lastPt.x;
-        panY += e.clientY - lastPt.y;
+        const r = svg.getBoundingClientRect();
+        const ratioX = r.width > 0 ? vbWidth / r.width : 1;
+        const ratioY = r.height > 0 ? vbHeight / r.height : 1;
+        const ratio = Math.max(ratioX, ratioY);
+        panX += (e.clientX - lastPt.x) * ratio;
+        panY += (e.clientY - lastPt.y) * ratio;
         lastPt = { x: e.clientX, y: e.clientY };
         applyDiagTransform();
       });
@@ -477,6 +565,16 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       };
       viewport.addEventListener('pointerup', stopPan);
       viewport.addEventListener('pointercancel', stopPan);
+      viewport.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const step = e.deltaY < 0 ? 0.12 : -0.12;
+          scale = Math.max(0.55, Math.min(2.2, Math.round((scale + step) * 100) / 100));
+          applyDiagTransform();
+        },
+        { passive: false }
+      );
 
       const hint = document.createElement('p');
       hint.className = 'diagram-hint';

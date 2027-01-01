@@ -203,6 +203,8 @@ export class SkillGraphRenderer {
     this.svg = null;
     this.modules = [];
     this.selectedId = null;
+    this.vbWidth = 320;
+    this.vbHeight = 240;
 
     this.bindPanEvents();
   }
@@ -225,7 +227,12 @@ export class SkillGraphRenderer {
 
   applyTransform() {
     if (this.viewportGroup) {
-      this.viewportGroup.setAttribute('transform', `translate(${this.panX}, ${this.panY}) scale(${this.scale})`);
+      const cx = this.vbWidth / 2;
+      const cy = this.vbHeight / 2;
+      this.viewportGroup.setAttribute(
+        'transform',
+        `translate(${cx + this.panX}, ${cy + this.panY}) scale(${this.scale}) translate(${-cx}, ${-cy})`
+      );
     }
     if (typeof this.onZoomChange === 'function') {
       this.onZoomChange(Math.round(this.scale * 100));
@@ -242,8 +249,12 @@ export class SkillGraphRenderer {
     });
     this.container.addEventListener('pointermove', (e) => {
       if (!this.isDragging || !this.lastPointer) return;
-      this.panX += e.clientX - this.lastPointer.x;
-      this.panY += e.clientY - this.lastPointer.y;
+      const rect = this.svg?.getBoundingClientRect();
+      const ratioX = rect && rect.width > 0 ? this.vbWidth / rect.width : 1;
+      const ratioY = rect && rect.height > 0 ? this.vbHeight / rect.height : 1;
+      const ratio = Math.max(ratioX, ratioY);
+      this.panX += (e.clientX - this.lastPointer.x) * ratio;
+      this.panY += (e.clientY - this.lastPointer.y) * ratio;
       this.lastPointer = { x: e.clientX, y: e.clientY };
       this.applyTransform();
     });
@@ -271,11 +282,16 @@ export class SkillGraphRenderer {
     this.selectedId = selectedId;
     const isMobile = window.innerWidth < 768;
     const { positions, width, height } = computeDagLayout(this.modules, isMobile);
+    this.vbWidth = width;
+    this.vbHeight = height;
 
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svg.setAttribute('role', 'region');
     svg.setAttribute('aria-label', t(this.lang, 'graph.title'));
+    const aspect = Math.max(0.75, Math.min(2.2, width / Math.max(1, height)));
+    this.container.style.aspectRatio = String(aspect);
 
     const defs = document.createElementNS(SVG_NS, 'defs');
     defs.appendChild(this.createArrowMarker('arrow-default', 'var(--border-strong)'));
