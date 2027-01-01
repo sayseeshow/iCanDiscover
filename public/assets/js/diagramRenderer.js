@@ -177,12 +177,19 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
   const hasNodes = Array.isArray(diagram?.nodes) && diagram.nodes.length > 0;
   let showFallbackList = !isGraphType && !['timeline', 'comparison', 'code_walkthrough'].includes(diagram?.type);
   let scale = 1;
+  let panX = 0;
+  let panY = 0;
   let activeSvg = null;
   let vpGroup = null;
+
+  function applyDiagTransform() {
+    if (vpGroup) vpGroup.setAttribute('transform', `translate(${panX}, ${panY}) scale(${scale})`);
+  }
 
   const contentHost = document.createElement('div');
   const inspectorHost = document.createElement('div');
 
+  const hasFallback = Array.isArray(diagram?.fallbackNodes) && diagram.fallbackNodes.length > 0;
   const btnToggleView = document.createElement('button');
   btnToggleView.type = 'button';
   btnToggleView.className = 'btn btn-ghost btn-xs';
@@ -195,8 +202,8 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnOut.setAttribute('aria-label', 'Zoom out');
     btnOut.textContent = '−';
     btnOut.addEventListener('click', () => {
-      scale = Math.max(0.6, scale - 0.15);
-      if (vpGroup) vpGroup.setAttribute('transform', `scale(${scale})`);
+      scale = Math.max(0.6, Math.round((scale - 0.15) * 100) / 100);
+      applyDiagTransform();
     });
 
     const btnReset = document.createElement('button');
@@ -205,7 +212,9 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnReset.textContent = t(lang, 'graph.recenter');
     btnReset.addEventListener('click', () => {
       scale = 1;
-      if (vpGroup) vpGroup.setAttribute('transform', 'scale(1)');
+      panX = 0;
+      panY = 0;
+      applyDiagTransform();
     });
 
     const btnIn = document.createElement('button');
@@ -214,8 +223,8 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     btnIn.setAttribute('aria-label', 'Zoom in');
     btnIn.textContent = '+';
     btnIn.addEventListener('click', () => {
-      scale = Math.min(2.0, scale + 0.15);
-      if (vpGroup) vpGroup.setAttribute('transform', `scale(${scale})`);
+      scale = Math.min(2.0, Math.round((scale + 0.15) * 100) / 100);
+      applyDiagTransform();
     });
 
     const btnDl = document.createElement('button');
@@ -226,8 +235,10 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       if (activeSvg) downloadTrustedSvg(activeSvg, 'icandiscover-diagram.svg');
     });
 
-    controls.append(btnOut, btnReset, btnIn, btnToggleView, btnDl);
-  } else {
+    controls.append(btnOut, btnReset, btnIn);
+    if (hasFallback) controls.append(btnToggleView);
+    controls.append(btnDl);
+  } else if (hasFallback) {
     controls.append(btnToggleView);
   }
 
@@ -354,19 +365,32 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
 
         const lblTxt = e.label || e.condition;
         if (lblTxt) {
+          const shortLbl = String(lblTxt).slice(0, 22);
           const lx = !isMobile ? (s.x + s.w + dPos.x) / 2 : (s.x + s.w / 2 + dPos.x + dPos.w / 2) / 2;
-          const ly = !isMobile ? (s.y + s.h / 2 + dPos.y + dPos.h / 2) / 2 - 6 : (s.y + s.h + dPos.y) / 2;
+          const ly = !isMobile ? (s.y + s.h / 2 + dPos.y + dPos.h / 2) / 2 - 4 : (s.y + s.h + dPos.y) / 2;
+          const pillW = Math.max(38, shortLbl.length * 6 + 12);
+          const pill = document.createElementNS(SVG_NS, 'rect');
+          pill.setAttribute('x', String(lx - pillW / 2));
+          pill.setAttribute('y', String(ly - 10));
+          pill.setAttribute('width', String(pillW));
+          pill.setAttribute('height', '15');
+          pill.setAttribute('rx', '4');
+          pill.setAttribute('fill', 'var(--bg-card)');
+          pill.setAttribute('stroke', 'var(--border-color)');
+          pill.setAttribute('stroke-width', '1');
           const et = document.createElementNS(SVG_NS, 'text');
           et.setAttribute('x', String(lx));
-          et.setAttribute('y', String(ly));
+          et.setAttribute('y', String(ly + 1));
           et.setAttribute('text-anchor', 'middle');
-          et.setAttribute('font-size', '10');
-          et.setAttribute('fill', 'var(--text-muted)');
-          et.textContent = String(lblTxt).slice(0, 22);
-          g.appendChild(et);
+          et.setAttribute('font-size', '9.5');
+          et.setAttribute('font-weight', '600');
+          et.setAttribute('fill', 'var(--text-secondary)');
+          et.textContent = shortLbl;
+          g.append(pill, et);
         }
       }
 
+      const nodeRects = [];
       for (const n of nodes) {
         const np = pos.get(n.id);
         if (!np) continue;
@@ -377,6 +401,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         ng.style.cursor = 'pointer';
 
         const rx = n.kind === 'start' || n.kind === 'end' ? '28' : '9';
+        const baseStroke = n.kind === 'decision' ? 'var(--amber)' : 'var(--accent)';
         const rect = document.createElementNS(SVG_NS, 'rect');
         rect.setAttribute('x', String(np.x));
         rect.setAttribute('y', String(np.y));
@@ -384,9 +409,10 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         rect.setAttribute('height', String(np.h));
         rect.setAttribute('rx', rx);
         rect.setAttribute('fill', 'var(--bg-card)');
-        rect.setAttribute('stroke', n.kind === 'decision' ? 'var(--amber)' : 'var(--accent)');
+        rect.setAttribute('stroke', baseStroke);
         rect.setAttribute('stroke-width', '2');
         ng.appendChild(rect);
+        nodeRects.push({ id: n.id, rect, baseStroke });
 
         const lines = wrapTextLines(n.label, 18);
         lines.forEach((line, idx) => {
@@ -407,6 +433,10 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
             edgeObj.el.setAttribute('stroke', connected ? 'var(--accent)' : 'var(--border-color)');
             edgeObj.el.setAttribute('stroke-width', connected ? '2.8' : '2');
           }
+          for (const nr of nodeRects) {
+            nr.rect.setAttribute('stroke-width', nr.id === n.id ? '3.4' : '2');
+            nr.rect.setAttribute('fill', nr.id === n.id ? 'var(--accent-soft)' : 'var(--bg-card)');
+          }
           showInspector(n);
         };
         ng.addEventListener('click', selectNode);
@@ -423,8 +453,38 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       viewport.className = 'svg-viewport';
       viewport.style.minHeight = '240px';
       viewport.appendChild(svg);
+
+      let dragging = false;
+      let lastPt = null;
+      viewport.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('g[role="button"]')) return;
+        dragging = true;
+        lastPt = { x: e.clientX, y: e.clientY };
+        viewport.classList.add('is-panning');
+        viewport.setPointerCapture?.(e.pointerId);
+      });
+      viewport.addEventListener('pointermove', (e) => {
+        if (!dragging || !lastPt) return;
+        panX += e.clientX - lastPt.x;
+        panY += e.clientY - lastPt.y;
+        lastPt = { x: e.clientX, y: e.clientY };
+        applyDiagTransform();
+      });
+      const stopPan = () => {
+        dragging = false;
+        lastPt = null;
+        viewport.classList.remove('is-panning');
+      };
+      viewport.addEventListener('pointerup', stopPan);
+      viewport.addEventListener('pointercancel', stopPan);
+
+      const hint = document.createElement('p');
+      hint.className = 'diagram-hint';
+      hint.textContent = t(lang, 'module.diagramHint');
+
       activeSvg = svg;
-      contentHost.replaceChildren(viewport);
+      applyDiagTransform();
+      contentHost.replaceChildren(viewport, hint);
       return;
     }
 
@@ -478,6 +538,29 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     }
 
     if (diagram?.type === 'code_walkthrough' && Array.isArray(diagram.codeLines)) {
+      const containerWrap = document.createElement('div');
+      containerWrap.className = 'code-walkthrough-wrap';
+
+      const bar = document.createElement('div');
+      bar.className = 'code-walkthrough-bar';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn btn-ghost btn-xs';
+      copyBtn.textContent = t(lang, 'module.copyCode');
+      copyBtn.addEventListener('click', async () => {
+        const raw = diagram.codeLines.map((l) => l.code ?? '').join('\n');
+        try {
+          await navigator.clipboard.writeText(raw);
+          copyBtn.textContent = t(lang, 'module.codeCopied');
+          setTimeout(() => {
+            copyBtn.textContent = t(lang, 'module.copyCode');
+          }, 1800);
+        } catch {
+          // Clipboard optional
+        }
+      });
+      bar.appendChild(copyBtn);
+
       const wrap = document.createElement('div');
       wrap.className = 'code-walkthrough';
       for (const line of diagram.codeLines) {
@@ -497,7 +580,8 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         }
         wrap.appendChild(row);
       }
-      contentHost.replaceChildren(wrap);
+      containerWrap.append(bar, wrap);
+      contentHost.replaceChildren(containerWrap);
       return;
     }
 

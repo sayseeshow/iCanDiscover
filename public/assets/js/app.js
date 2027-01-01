@@ -83,11 +83,50 @@ function showBanner(bannerId, textId, msg) {
   $(bannerId).hidden = false;
 }
 
+function showToast(msg, variant = 'default') {
+  const region = $('toast-region');
+  if (!region || !msg) return;
+  const item = document.createElement('div');
+  item.className = `toast-item${variant === 'warn' ? ' is-warn' : variant === 'success' ? ' is-success' : ''}`;
+  const txt = document.createElement('span');
+  txt.textContent = msg;
+  item.appendChild(txt);
+  region.appendChild(item);
+  setTimeout(() => {
+    item.remove();
+  }, 3200);
+}
+
+function showIntakeError(msg) {
+  const el = $('intake-error');
+  if (!el) return;
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function updateMediaCountBadge() {
+  const badge = $('media-count-badge');
+  if (!badge) return;
+  let count = 0;
+  if (state.compressedFile) count++;
+  if ($('youtube-input')?.value.trim()) count++;
+  if ($('source-url-input')?.value.trim()) count++;
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
 function setTheme(theme) {
   state.theme = theme === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', state.theme);
   localStorage.setItem('icd_theme', state.theme);
-  const iconSlot = $('btn-theme-toggle').querySelector('.btn-icon');
+  const btn = $('btn-theme-toggle');
+  btn.setAttribute('aria-pressed', String(state.theme === 'dark'));
+  const iconSlot = btn.querySelector('.btn-icon');
   if (iconSlot) iconSlot.replaceChildren(createIcon(state.theme === 'dark' ? 'sun' : 'moon'));
   if (graphRenderer && state.roadmap) {
     graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
@@ -100,6 +139,8 @@ function setLanguage(lang) {
   applyDomTranslations(state.uiLang);
   $('btn-lang-en').classList.toggle('is-active', state.uiLang === 'en');
   $('btn-lang-fr').classList.toggle('is-active', state.uiLang === 'fr');
+  $('btn-lang-en').setAttribute('aria-pressed', String(state.uiLang === 'en'));
+  $('btn-lang-fr').setAttribute('aria-pressed', String(state.uiLang === 'fr'));
   renderDemoButtons();
   renderGraphLegend();
   if (graphRenderer) {
@@ -108,7 +149,15 @@ function setLanguage(lang) {
   }
   if (state.roadmap && state.activeModuleId) {
     renderActiveModule();
+  } else {
+    renderLabEmptyState();
   }
+}
+
+function renderActiveModule() {
+  if (!state.roadmap || !state.activeModuleId) return;
+  const mod = state.roadmap.graph.modules.find((m) => m.id === state.activeModuleId);
+  if (mod) openModule(mod, false);
 }
 
 function recordPipelineEvent(endpoint, payload) {
@@ -201,19 +250,21 @@ function renderGraphLegend() {
   const legend = $('graph-legend');
   if (!legend) return;
   const items = [
-    ['available', 'var(--node-available-border)'],
-    ['mastered', 'var(--node-mastered-border)'],
-    ['needs_remediation', 'var(--node-needs-rem-border)'],
-    ['remediation', 'var(--node-rem-border)'],
-    ['locked', 'var(--node-locked-border)'],
+    ['available', 'var(--node-available-bg)', 'var(--node-available-border)'],
+    ['in_progress', 'var(--node-progress-bg)', 'var(--node-progress-border)'],
+    ['mastered', 'var(--node-mastered-bg)', 'var(--node-mastered-border)'],
+    ['needs_remediation', 'var(--node-needs-rem-bg)', 'var(--node-needs-rem-border)'],
+    ['remediation', 'var(--node-rem-bg)', 'var(--node-rem-border)'],
+    ['locked', 'var(--node-locked-bg)', 'var(--node-locked-border)'],
   ];
   legend.replaceChildren();
-  for (const [key, color] of items) {
+  for (const [key, bgColor, borderColor] of items) {
     const item = document.createElement('span');
     item.className = 'legend-item';
     const dot = document.createElement('span');
     dot.className = 'legend-dot';
-    dot.style.borderColor = color;
+    dot.style.backgroundColor = bgColor;
+    dot.style.borderColor = borderColor;
     const lbl = document.createElement('span');
     lbl.textContent = t(state.uiLang, `status.${key}`);
     item.append(dot, lbl);
@@ -307,12 +358,28 @@ async function submitScope(e) {
   const sourceUrl = $('source-url-input').value.trim();
   const hasFile = Boolean(state.compressedFile);
 
-  if (!topic && !hasFile && !youtubeUrl && !sourceUrl) return;
+  if (!topic && !hasFile && !youtubeUrl && !sourceUrl) {
+    showIntakeError(t(state.uiLang, 'intake.emptyError'));
+    $('topic-input').focus();
+    return;
+  }
+  showIntakeError('');
 
   state.busy = true;
   $('btn-scope-submit').disabled = true;
-  $('view-scoping').hidden = false;
-  renderSkeleton($('view-scoping'));
+  const scopeHost = $('view-scoping');
+  scopeHost.hidden = false;
+  scopeHost.replaceChildren();
+  const statusBar = document.createElement('div');
+  statusBar.className = 'stream-status-bar';
+  const sp = document.createElement('span');
+  sp.className = 'stream-spinner';
+  const st = document.createElement('span');
+  st.textContent = t(state.uiLang, 'scope.loading');
+  statusBar.append(sp, st);
+  const skelWrap = document.createElement('div');
+  renderSkeleton(skelWrap);
+  scopeHost.append(statusBar, skelWrap);
 
   try {
     let data;
@@ -358,12 +425,18 @@ async function submitScope(e) {
     }
 
     renderScopingQuestions(data);
+    hostScrollIntoView($('view-scoping'));
   } catch (err) {
     handleApiError(err);
   } finally {
     state.busy = false;
     $('btn-scope-submit').disabled = false;
   }
+}
+
+function hostScrollIntoView(el) {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function renderSafetyRefusal(data) {
@@ -482,16 +555,24 @@ async function generateRoadmap(payload) {
   state.busy = true;
   state.isShareReadOnly = false;
   $('share-banner').hidden = true;
+  $('graph-locked-notice').hidden = true;
   $('view-intake').hidden = true;
   $('view-workspace').hidden = false;
   $('mobile-tab-bar').hidden = false;
   $('ws-title').textContent = payload.topic;
+  $('ws-stream-text').textContent = t(state.uiLang, 'ws.streamingInit');
+  $('ws-stream-banner').hidden = false;
+  renderSkeleton($('skill-graph-wrap'));
   renderSkeleton($('pane-module'));
+  renderLabEmptyState();
 
   try {
     const res = await streamRoadmap(payload, {
       onStatus: (ev) => {
-        if (ev.message) $('graph-live-region').textContent = ev.message;
+        if (ev.message) {
+          $('graph-live-region').textContent = ev.message;
+          $('ws-stream-text').textContent = ev.message;
+        }
       },
     });
     recordPipelineEvent('/api/roadmap', res);
@@ -520,6 +601,7 @@ async function generateRoadmap(payload) {
     };
     state.loadedModules.clear();
     await saveLocalRoadmap(state.roadmap);
+    refreshRecentRoadmapsStrip();
 
     renderWorkspace();
     const first = state.roadmap.graph.modules.find((m) => m.status === 'available') || state.roadmap.graph.modules[0];
@@ -530,6 +612,7 @@ async function generateRoadmap(payload) {
     $('view-intake').hidden = false;
     handleApiError(err);
   } finally {
+    $('ws-stream-banner').hidden = true;
     state.busy = false;
   }
 }
@@ -573,21 +656,56 @@ function renderWorkspace() {
   }
 }
 
+function showLockedNotice(mod) {
+  const notice = $('graph-locked-notice');
+  if (!notice) return;
+  const mods = state.roadmap?.graph?.modules || [];
+  const unmetId = (mod.dependsOn || []).find((depId) => {
+    const dep = mods.find((m) => m.id === depId);
+    return dep && dep.status !== 'mastered';
+  });
+  const prereq = mods.find((m) => m.id === unmetId);
+  const prereqTitle = prereq ? prereq.title : (mod.dependsOn?.[0] || '');
+
+  notice.replaceChildren();
+  const txt = document.createElement('span');
+  txt.textContent = prereqTitle
+    ? t(state.uiLang, 'graph.lockedReason', { prereq: prereqTitle })
+    : `${mod.title}: ${t(state.uiLang, 'status.locked')}`;
+  notice.appendChild(txt);
+
+  if (prereq && prereq.status !== 'locked') {
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'btn btn-secondary btn-xs';
+    jumpBtn.textContent = t(state.uiLang, 'graph.jumpPrereq');
+    jumpBtn.addEventListener('click', () => openModule(prereq));
+    notice.appendChild(jumpBtn);
+  }
+  notice.hidden = false;
+  $('graph-live-region').textContent = txt.textContent;
+}
+
 async function openModule(mod, forceLive = false) {
   if (!mod) return;
   if (mod.status === 'locked' && !state.freeExplore && !state.isShareReadOnly) {
-    $('graph-live-region').textContent = `${mod.title}: ${t(state.uiLang, 'status.locked')}`;
+    showLockedNotice(mod);
     return;
   }
 
+  $('graph-locked-notice').hidden = true;
   state.activeModuleId = mod.id;
   state.focusedNode = null;
   updateLabFocusLabel();
+  renderLabEmptyState();
   if (mod.status === 'available' && !state.isShareReadOnly) {
     mod.status = 'in_progress';
     saveLocalRoadmap(state.roadmap);
   }
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+  if (window.innerWidth < 768 && $('view-workspace').classList.contains('mobile-active-graph')) {
+    setMobileTab('module');
+  }
 
   if (mod.status === 'needs_remediation' && !state.freeExplore && !state.isShareReadOnly) {
     const activeRem = state.roadmap.graph.modules.find(
@@ -670,7 +788,21 @@ async function openModule(mod, forceLive = false) {
     }
     scheduleNextModulePreload(mod.id);
   } catch (err) {
-    handleApiError(err);
+    if (err instanceof ApiError && err.code === 'RATE_LIMITED') {
+      handleApiError(err);
+    }
+    const pane = $('pane-module');
+    const card = document.createElement('div');
+    card.className = 'inline-retry-card';
+    const msg = document.createElement('strong');
+    msg.textContent = err.message || 'Unable to load module.';
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn-primary btn-sm';
+    retryBtn.textContent = t(state.uiLang, 'module.retryLoad');
+    retryBtn.addEventListener('click', () => openModule(mod, true));
+    card.append(msg, retryBtn);
+    pane.replaceChildren(card);
   }
 }
 
@@ -719,15 +851,42 @@ function renderModuleContent(mod, data) {
   h2.style.margin = '0';
   h2.textContent = mod.title;
   titleWrap.appendChild(h2);
+
+  const metaRow = document.createElement('div');
+  metaRow.className = 'module-title-meta';
+  if (mod.estimatedMinutes) {
+    const timePill = document.createElement('span');
+    timePill.className = 'meta-pill';
+    timePill.textContent = `~${mod.estimatedMinutes} min`;
+    metaRow.appendChild(timePill);
+  }
+  const statusPill = document.createElement('span');
+  statusPill.className = 'meta-pill';
+  statusPill.textContent = t(state.uiLang, `status.${mod.status || 'available'}`);
+  metaRow.appendChild(statusPill);
   if (mod.reinforced) {
     const b = document.createElement('span');
     b.className = 'hero-badge';
+    b.style.marginBottom = '0';
     b.textContent = t(state.uiLang, 'module.reinforcedBadge');
-    titleWrap.appendChild(b);
+    metaRow.appendChild(b);
   }
+  titleWrap.appendChild(metaRow);
 
   const actions = document.createElement('div');
   actions.className = 'module-actions';
+
+  if (!state.isShareReadOnly && Array.isArray(data.quiz) && data.quiz.length > 0 && mod.status !== 'mastered') {
+    const jumpQuizBtn = document.createElement('button');
+    jumpQuizBtn.type = 'button';
+    jumpQuizBtn.className = 'btn btn-secondary btn-xs';
+    jumpQuizBtn.append(createIcon('arrowDown', 14), document.createTextNode(t(state.uiLang, 'module.jumpToQuiz')));
+    jumpQuizBtn.addEventListener('click', () => {
+      const qEl = pane.querySelector('.quiz-box');
+      if (qEl) hostScrollIntoView(qEl);
+    });
+    actions.appendChild(jumpQuizBtn);
+  }
 
   if (voiceCtrl.isEnabled()) {
     const ttsBtn = document.createElement('button');
@@ -800,17 +959,23 @@ function renderModuleContent(mod, data) {
   stepH.textContent = t(state.uiLang, 'module.steps');
   const stepOl = document.createElement('ol');
   stepOl.className = 'steps-list';
-  for (const st of data.explanationSteps || []) {
+  (data.explanationSteps || []).forEach((st, stepIdx) => {
     const li = document.createElement('li');
-    li.className = 'step-item';
+    li.className = 'step-item step-item-numbered';
+    const num = document.createElement('span');
+    num.className = 'step-num-badge';
+    num.textContent = String(stepIdx + 1);
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'step-item-body';
     const stTitle = document.createElement('strong');
     stTitle.textContent = st.title || '';
     const stBody = document.createElement('p');
     stBody.style.margin = '0.25rem 0 0';
     stBody.textContent = st.body || '';
-    li.append(stTitle, stBody);
+    bodyWrap.append(stTitle, stBody);
+    li.append(num, bodyWrap);
     stepOl.appendChild(li);
-  }
+  });
   stepSec.append(stepH, stepOl);
   pane.appendChild(stepSec);
 
@@ -849,7 +1014,14 @@ function renderModuleContent(mod, data) {
   takeUl.className = 'takeaways-list';
   for (const tk of data.keyTakeaways || []) {
     const li = document.createElement('li');
-    li.textContent = tk;
+    li.className = 'takeaway-item';
+    const chk = document.createElement('span');
+    chk.className = 'takeaway-check';
+    chk.setAttribute('aria-hidden', 'true');
+    chk.textContent = '✓';
+    const txt = document.createElement('span');
+    txt.textContent = tk;
+    li.append(chk, txt);
     takeUl.appendChild(li);
   }
   takeSec.append(takeH, takeUl);
@@ -901,18 +1073,112 @@ function renderModuleContent(mod, data) {
     }
     renderQuiz(pane, mod, data);
   }
+
+  if (state.roadmap?.progressPct === 100) {
+    pane.appendChild(buildCompletionBanner());
+  }
+
+  pane.appendChild(buildModuleNavFooter(mod));
+}
+
+function buildCompletionBanner() {
+  const banner = document.createElement('div');
+  banner.className = 'completion-banner';
+
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.style.display = 'flex';
+  title.style.alignItems = 'center';
+  title.style.gap = '0.4rem';
+  title.append(createIcon('award', 18), document.createTextNode(t(state.uiLang, 'ws.completedTitle')));
+  const desc = document.createElement('p');
+  desc.style.margin = '0.25rem 0 0';
+  desc.style.fontSize = '0.86rem';
+  desc.textContent = t(state.uiLang, 'ws.completedDesc');
+  info.append(title, desc);
+
+  const actions = document.createElement('div');
+  actions.className = 'completion-banner-actions';
+  const mdBtn = document.createElement('button');
+  mdBtn.type = 'button';
+  mdBtn.className = 'btn btn-secondary btn-xs';
+  mdBtn.textContent = t(state.uiLang, 'ws.exportMd');
+  mdBtn.addEventListener('click', exportMarkdown);
+
+  const ankiBtn = document.createElement('button');
+  ankiBtn.type = 'button';
+  ankiBtn.className = 'btn btn-secondary btn-xs';
+  ankiBtn.textContent = t(state.uiLang, 'ws.exportAnki');
+  ankiBtn.addEventListener('click', exportAnkiCsv);
+
+  actions.append(mdBtn, ankiBtn);
+  if (!state.isShareReadOnly) {
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'btn btn-primary btn-xs';
+    shareBtn.textContent = t(state.uiLang, 'ws.share');
+    shareBtn.addEventListener('click', openShareModal);
+    actions.appendChild(shareBtn);
+  }
+
+  banner.append(info, actions);
+  return banner;
+}
+
+function buildModuleNavFooter(currentMod) {
+  const nav = document.createElement('nav');
+  nav.className = 'module-nav-footer';
+  nav.setAttribute('aria-label', 'Module navigation');
+
+  const mods = (state.roadmap?.graph?.modules || []).filter((m) => !m.isRemediation);
+  const idx = mods.findIndex((m) => m.id === currentMod.id);
+  const prev = idx > 0 ? mods[idx - 1] : null;
+  const next = idx >= 0 && idx < mods.length - 1 ? mods[idx + 1] : null;
+
+  if (prev) {
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn btn-ghost btn-sm';
+    prevBtn.append(createIcon('arrowLeft', 15), document.createTextNode(`${t(state.uiLang, 'module.prevModule')}: ${prev.title}`));
+    prevBtn.addEventListener('click', () => openModule(prev));
+    nav.appendChild(prevBtn);
+  } else {
+    nav.appendChild(document.createElement('span'));
+  }
+
+  if (next) {
+    const nextLocked = next.status === 'locked' && !state.freeExplore && !state.isShareReadOnly;
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = `btn ${nextLocked ? 'btn-ghost' : 'btn-secondary'} btn-sm`;
+    if (nextLocked) nextBtn.append(createIcon('lock', 14));
+    nextBtn.append(document.createTextNode(`${t(state.uiLang, 'module.nextModuleBtn')}: ${next.title}`), createIcon('arrowRight', 15));
+    nextBtn.addEventListener('click', () => openModule(next));
+    nav.appendChild(nextBtn);
+  }
+
+  return nav;
 }
 
 function renderQuiz(pane, mod, moduleData) {
   const quizBox = document.createElement('section');
   quizBox.className = 'quiz-box';
+  const qHeader = document.createElement('div');
+  qHeader.className = 'quiz-header-row';
   const qH = document.createElement('h3');
+  qH.style.margin = '0';
   qH.textContent = t(state.uiLang, 'module.quizTitle');
-  quizBox.appendChild(qH);
 
   const questions = moduleData.quiz;
   const userAnswers = new Map();
+  const qProg = document.createElement('span');
+  qProg.className = 'quiz-progress-pill';
+  qProg.textContent = t(state.uiLang, 'module.quizProgress', { answered: 0, total: questions.length });
+  qHeader.append(qH, qProg);
+  quizBox.appendChild(qHeader);
+
   const summaryHost = document.createElement('div');
+  const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   questions.forEach((q, qIdx) => {
     const qCard = document.createElement('div');
@@ -935,11 +1201,21 @@ function renderQuiz(pane, mod, moduleData) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn quiz-opt-btn';
-      btn.textContent = optText;
+      const prefix = document.createElement('span');
+      prefix.className = 'quiz-opt-prefix';
+      prefix.textContent = LETTERS[optIdx] || String(optIdx + 1);
+      const lbl = document.createElement('span');
+      lbl.textContent = optText;
+      btn.append(prefix, lbl);
+
       btn.addEventListener('click', () => {
         if (userAnswers.has(qIdx)) return;
         const isCorrect = optIdx === q.correctIndex;
         userAnswers.set(qIdx, { selected: optIdx, isCorrect, conceptTag: q.conceptTag });
+        qProg.textContent = t(state.uiLang, 'module.quizProgress', {
+          answered: userAnswers.size,
+          total: questions.length,
+        });
 
         const allBtns = optsWrap.querySelectorAll('button');
         allBtns.forEach((b, i) => {
@@ -954,6 +1230,7 @@ function renderQuiz(pane, mod, moduleData) {
 
         if (userAnswers.size === questions.length) {
           finalizeModuleQuiz(summaryHost, mod, moduleData, questions, userAnswers);
+          hostScrollIntoView(summaryHost);
         }
       });
       optsWrap.appendChild(btn);
@@ -1006,72 +1283,98 @@ async function finalizeModuleQuiz(summaryHost, mod, moduleData, questions, userA
       nextBtn.addEventListener('click', () => openModule(nextMod));
       summary.appendChild(nextBtn);
     }
-    summaryHost.replaceChildren(summary);
+    if (state.roadmap.progressPct === 100) {
+      summaryHost.replaceChildren(summary, buildCompletionBanner());
+    } else {
+      summaryHost.replaceChildren(summary);
+    }
     return;
   }
 
   // Score < 70%: Trigger Adaptive Remediation Loop!
   mod.status = 'needs_remediation';
   mod.scorePct = scorePct;
-  const msg = document.createElement('strong');
-  msg.textContent = `${scorePct}% — ${t(state.uiLang, 'module.quizFailed')}`;
-  summary.appendChild(msg);
-  summaryHost.replaceChildren(summary);
-  graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
 
-  try {
-    const concepts = failedConcepts.length > 0 ? failedConcepts : (mod.keyConcepts || [mod.title]);
-    const rem = await apiPostJson('/api/remediate', {
-      roadmapId: state.roadmap.id,
-      topic: state.roadmap.topic,
-      moduleTitle: mod.title,
-      failedConcepts: concepts.slice(0, 8),
-      previousAnalogy: (moduleData.analogy || '').slice(0, 600),
-      language: state.roadmap.language || state.activeLang,
-      groundingEnabled: Boolean(state.roadmap.groundingEnabled),
-    });
-    recordPipelineEvent('/api/remediate', rem);
+  async function runRemediationRequest() {
+    summary.replaceChildren();
+    const loadingWrap = document.createElement('div');
+    loadingWrap.style.display = 'flex';
+    loadingWrap.style.alignItems = 'center';
+    loadingWrap.style.gap = '0.6rem';
+    const sp = document.createElement('span');
+    sp.className = 'stream-spinner';
+    const msg = document.createElement('strong');
+    msg.textContent = `${scorePct}% — ${t(state.uiLang, 'module.quizFailed')}`;
+    loadingWrap.append(sp, msg);
+    summary.appendChild(loadingWrap);
+    summaryHost.replaceChildren(summary);
+    graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
 
-    const remNode = {
-      id: rem.remediationModuleId,
-      title: rem.title,
-      objective: concepts.join(', '),
-      estimatedMinutes: 5,
-      dependsOn: [...(mod.dependsOn || [])],
-      keyConcepts: concepts,
-      status: 'available',
-      scorePct: null,
-      isRemediation: true,
-      parentModuleId: mod.id,
-      remediationData: rem,
-    };
+    try {
+      const concepts = failedConcepts.length > 0 ? failedConcepts : (mod.keyConcepts || [mod.title]);
+      const rem = await apiPostJson('/api/remediate', {
+        roadmapId: state.roadmap.id,
+        topic: state.roadmap.topic,
+        moduleTitle: mod.title,
+        failedConcepts: concepts.slice(0, 8),
+        previousAnalogy: (moduleData.analogy || '').slice(0, 600),
+        language: state.roadmap.language || state.activeLang,
+        groundingEnabled: Boolean(state.roadmap.groundingEnabled),
+      });
+      recordPipelineEvent('/api/remediate', rem);
 
-    const mods = state.roadmap.graph.modules;
-    const parentIdx = mods.findIndex((m) => m.id === mod.id);
-    mods.splice(Math.max(0, parentIdx), 0, remNode);
-    if (!mod.dependsOn.includes(remNode.id)) {
-      mod.dependsOn.push(remNode.id);
+      const remNode = {
+        id: rem.remediationModuleId,
+        title: rem.title,
+        objective: concepts.join(', '),
+        estimatedMinutes: 5,
+        dependsOn: [...(mod.dependsOn || [])],
+        keyConcepts: concepts,
+        status: 'available',
+        scorePct: null,
+        isRemediation: true,
+        parentModuleId: mod.id,
+        remediationData: rem,
+      };
+
+      const mods = state.roadmap.graph.modules;
+      const parentIdx = mods.findIndex((m) => m.id === mod.id);
+      mods.splice(Math.max(0, parentIdx), 0, remNode);
+      if (!mod.dependsOn.includes(remNode.id)) {
+        mod.dependsOn.push(remNode.id);
+      }
+
+      state.roadmap.graph.quizState[mod.id] = {
+        scorePct,
+        failedConcepts: concepts,
+        completedAt: new Date().toISOString(),
+      };
+      updateProgressAndUnlock();
+      graphRenderer.render(mods, state.activeModuleId);
+      $('graph-live-region').textContent = `${t(state.uiLang, 'module.remediationBadge')}: ${remNode.title}`;
+      await persistQuizAttempt(mod.id, scorePct, userAnswers, concepts, true);
+
+      sp.remove();
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'btn btn-primary btn-sm';
+      goBtn.textContent = t(state.uiLang, 'module.startRemediation');
+      goBtn.addEventListener('click', () => openModule(remNode));
+      summary.appendChild(goBtn);
+    } catch (err) {
+      sp.remove();
+      const errTxt = document.createElement('strong');
+      errTxt.textContent = err.message || 'Remediation request failed.';
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'btn btn-primary btn-sm';
+      retryBtn.textContent = t(state.uiLang, 'module.retryRemediation');
+      retryBtn.addEventListener('click', runRemediationRequest);
+      summary.replaceChildren(errTxt, retryBtn);
     }
-
-    state.roadmap.graph.quizState[mod.id] = {
-      scorePct,
-      failedConcepts: concepts,
-      completedAt: new Date().toISOString(),
-    };
-    updateProgressAndUnlock();
-    graphRenderer.render(mods, state.activeModuleId);
-    $('graph-live-region').textContent = `${t(state.uiLang, 'module.remediationBadge')}: ${remNode.title}`;
-    await persistQuizAttempt(mod.id, scorePct, userAnswers, concepts, true);
-
-    const goBtn = document.createElement('button');
-    goBtn.type = 'button';
-    goBtn.className = 'btn btn-primary btn-sm';
-    goBtn.textContent = t(state.uiLang, 'module.startRemediation');
-    goBtn.addEventListener('click', () => openModule(remNode));
-    summary.appendChild(goBtn);
-  } catch (err) {
-    handleApiError(err);
   }
+
+  await runRemediationRequest();
 }
 
 function renderRemediationModule(remMod) {
@@ -1135,11 +1438,17 @@ function renderRemediationModule(remMod) {
       fb.className = 'quiz-feedback';
       fb.hidden = true;
 
+      const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       (q.options || []).forEach((opt, optIdx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn quiz-opt-btn';
-        btn.textContent = opt;
+        const prefix = document.createElement('span');
+        prefix.className = 'quiz-opt-prefix';
+        prefix.textContent = LETTERS[optIdx] || String(optIdx + 1);
+        const lbl = document.createElement('span');
+        lbl.textContent = opt;
+        btn.append(prefix, lbl);
         btn.addEventListener('click', async () => {
           if (answers.has(qIdx)) return;
           const ok = optIdx === q.correctIndex;
@@ -1232,12 +1541,24 @@ function updateLabFocusLabel() {
   const lbl = $('lab-focus-label');
   const clearBtn = $('btn-lab-clear-focus');
   if (state.focusedNode) {
-    lbl.textContent = `Node: ${state.focusedNode}`;
+    lbl.textContent = `${t(state.uiLang, 'lab.focusPrefix')}: ${state.focusedNode}`;
     clearBtn.hidden = false;
   } else {
     lbl.textContent = t(state.uiLang, 'lab.subtitle');
     clearBtn.hidden = true;
   }
+}
+
+function renderLabEmptyState() {
+  const host = $('lab-result');
+  if (!host) return;
+  for (const b of document.querySelectorAll('[data-probe]')) {
+    b.classList.remove('is-active', 'lab-probe-btn');
+  }
+  const empty = document.createElement('div');
+  empty.className = 'lab-empty-state';
+  empty.textContent = t(state.uiLang, 'lab.emptyHint');
+  host.replaceChildren(empty);
 }
 
 async function runConceptProbe(probeType) {
@@ -1246,6 +1567,19 @@ async function runConceptProbe(probeType) {
   const modData = state.loadedModules.get(state.activeModuleId);
   const summary = modData?.summary || mod?.objective || mod?.title || '';
   if (!mod || !summary) return;
+
+  const probeLabels = {
+    analogy: t(state.uiLang, 'lab.analogy'),
+    edge_case: t(state.uiLang, 'lab.edgeCase'),
+    recall_challenge: t(state.uiLang, 'lab.recall'),
+  };
+
+  for (const b of document.querySelectorAll('[data-probe]')) {
+    const active = b.getAttribute('data-probe') === probeType;
+    b.classList.toggle('is-active', active);
+    b.classList.toggle('lab-probe-btn', active);
+    b.disabled = true;
+  }
 
   const host = $('lab-result');
   renderSkeleton(host);
@@ -1267,12 +1601,25 @@ async function runConceptProbe(probeType) {
     card.className = 'lab-card';
     card.setAttribute('dir', state.isRtl ? 'rtl' : 'ltr');
 
+    const meta = document.createElement('div');
+    meta.className = 'lab-card-meta';
+    const typePill = document.createElement('span');
+    typePill.className = 'meta-pill';
+    typePill.textContent = probeLabels[probeType] || probeType;
+    meta.appendChild(typePill);
+    if (state.focusedNode) {
+      const nodePill = document.createElement('span');
+      nodePill.className = 'meta-pill';
+      nodePill.textContent = `${t(state.uiLang, 'lab.focusPrefix')}: ${state.focusedNode}`;
+      meta.appendChild(nodePill);
+    }
+
     const title = document.createElement('strong');
     title.textContent = res.title || '';
     const body = document.createElement('p');
-    body.style.margin = '0.4rem 0';
+    body.style.margin = '0.45rem 0';
     body.textContent = res.cardBody || '';
-    card.append(title, body);
+    card.append(meta, title, body);
 
     if (res.revealAnswer) {
       const ans = document.createElement('div');
@@ -1286,13 +1633,28 @@ async function runConceptProbe(probeType) {
       revBtn.textContent = t(state.uiLang, 'lab.reveal');
       revBtn.addEventListener('click', () => {
         ans.hidden = !ans.hidden;
+        revBtn.textContent = ans.hidden ? t(state.uiLang, 'lab.reveal') : t(state.uiLang, 'lab.hide');
       });
       card.append(revBtn, ans);
     }
 
     host.replaceChildren(card);
   } catch (err) {
-    handleApiError(err);
+    const errCard = document.createElement('div');
+    errCard.className = 'inline-retry-card';
+    const errMsg = document.createElement('strong');
+    errMsg.textContent = err.message || 'Unable to run probe.';
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn-primary btn-xs';
+    retryBtn.textContent = t(state.uiLang, 'module.retryLoad');
+    retryBtn.addEventListener('click', () => runConceptProbe(probeType));
+    errCard.append(errMsg, retryBtn);
+    host.replaceChildren(errCard);
+  } finally {
+    for (const b of document.querySelectorAll('[data-probe]')) {
+      b.disabled = false;
+    }
   }
 }
 
@@ -1364,6 +1726,7 @@ async function exportMarkdown() {
   }
 
   triggerFileDownload(lines.join('\n'), `${slugify(state.roadmap.title)}.md`, 'text/markdown;charset=utf-8');
+  showToast(t(state.uiLang, 'ws.exportedMd'), 'success');
 }
 
 function csvEscape(value) {
@@ -1413,6 +1776,7 @@ async function exportAnkiCsv() {
 
   const bom = '\uFEFF';
   triggerFileDownload(bom + rows.join('\r\n'), `${topicSlug}-anki.csv`, 'text/csv;charset=utf-8');
+  showToast(t(state.uiLang, 'ws.exportedAnki'), 'success');
 }
 
 function slugify(str) {
@@ -1443,6 +1807,47 @@ function renderSkeleton(target) {
   }
 }
 
+async function refreshRecentRoadmapsStrip() {
+  const strip = $('recent-roadmaps-strip');
+  if (!strip) return;
+  try {
+    const res = await apiGet('/api/history');
+    const items = (res.roadmaps || []).slice(0, 3);
+    if (items.length === 0) {
+      strip.hidden = true;
+      strip.replaceChildren();
+      return;
+    }
+    strip.replaceChildren();
+    const hdr = document.createElement('div');
+    hdr.className = 'recent-strip-header';
+    const lbl = document.createElement('span');
+    lbl.setAttribute('data-i18n', 'intake.recentHeading');
+    lbl.textContent = t(state.uiLang, 'intake.recentHeading');
+    hdr.appendChild(lbl);
+
+    const list = document.createElement('div');
+    list.className = 'recent-strip-list';
+    for (const r of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'recent-chip';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = r.title;
+      const pctSpan = document.createElement('span');
+      pctSpan.className = 'recent-chip-pct';
+      pctSpan.textContent = `${r.progressPct}%`;
+      btn.append(titleSpan, pctSpan);
+      btn.addEventListener('click', () => loadSavedRoadmap(r.id));
+      list.appendChild(btn);
+    }
+    strip.append(hdr, list);
+    strip.hidden = false;
+  } catch {
+    strip.hidden = true;
+  }
+}
+
 async function openHistoryModal() {
   const modal = $('modal-history');
   const list = $('history-list');
@@ -1467,7 +1872,35 @@ async function openHistoryModal() {
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'btn btn-ghost history-open-btn';
-      openBtn.textContent = `${r.title} (${r.progressPct}%)`;
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'history-item-title';
+      titleEl.textContent = r.title;
+
+      const metaEl = document.createElement('span');
+      metaEl.className = 'history-item-meta';
+      const pctBadge = document.createElement('span');
+      pctBadge.className = 'recent-chip-pct';
+      pctBadge.textContent = `${r.progressPct}%`;
+      metaEl.appendChild(pctBadge);
+      if (r.language) {
+        const langSpan = document.createElement('span');
+        langSpan.textContent = String(r.language).toUpperCase();
+        metaEl.appendChild(langSpan);
+      }
+      if (r.updatedAt || r.createdAt) {
+        const dt = new Date(r.updatedAt || r.createdAt);
+        if (!Number.isNaN(dt.getTime())) {
+          const dateSpan = document.createElement('span');
+          dateSpan.textContent = dt.toLocaleDateString(state.uiLang === 'fr' ? 'fr-FR' : 'en-US', {
+            month: 'short',
+            day: 'numeric',
+          });
+          metaEl.appendChild(dateSpan);
+        }
+      }
+
+      openBtn.append(titleEl, metaEl);
       openBtn.addEventListener('click', async () => {
         modal.close();
         await loadSavedRoadmap(r.id);
@@ -1481,6 +1914,13 @@ async function openHistoryModal() {
       delBtn.addEventListener('click', async () => {
         await apiDelete(`/api/history/${r.id}`);
         row.remove();
+        showToast(t(state.uiLang, 'history.deleted'));
+        refreshRecentRoadmapsStrip();
+        if (list.childElementCount === 0) {
+          const p = document.createElement('p');
+          p.textContent = t(state.uiLang, 'history.empty');
+          list.replaceChildren(p);
+        }
       });
 
       row.append(openBtn, delBtn);
@@ -1604,18 +2044,59 @@ async function checkPublicShareRoute() {
   }
 }
 
+function returnToIntake() {
+  clearTimeout(state.preloadTimer);
+  $('view-workspace').hidden = true;
+  $('mobile-tab-bar').hidden = true;
+  $('share-banner').hidden = true;
+  $('lang-mismatch-banner').hidden = true;
+  $('ws-stream-banner').hidden = true;
+  $('graph-locked-notice').hidden = true;
+  $('view-scoping').hidden = true;
+  $('view-scoping').replaceChildren();
+  showIntakeError('');
+  $('view-intake').hidden = false;
+  refreshRecentRoadmapsStrip();
+}
+
+async function handleSelectedFile(file) {
+  if (!file) {
+    state.compressedFile = null;
+    $('file-status').textContent = '';
+    $('btn-clear-file').hidden = true;
+    updateMediaCountBadge();
+    return;
+  }
+  const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+  if (!allowed.includes(file.type)) {
+    showIntakeError(t(state.uiLang, 'intake.fileInvalidType'));
+    $('file-input').value = '';
+    return;
+  }
+  showIntakeError('');
+  const processed = await compressImageIfNeeded(file);
+  if (processed && processed.size > 4 * 1024 * 1024) {
+    showIntakeError(t(state.uiLang, 'intake.fileTooLarge'));
+    $('file-input').value = '';
+    state.compressedFile = null;
+    $('file-status').textContent = '';
+    $('btn-clear-file').hidden = true;
+    updateMediaCountBadge();
+    return;
+  }
+  state.compressedFile = processed;
+  const kb = Math.round((processed?.size || 0) / 1024);
+  $('file-status').textContent = `${processed.name} (${kb} KB)`;
+  $('btn-clear-file').hidden = false;
+  updateMediaCountBadge();
+}
+
 function bindEvents() {
   $('brand-icon-slot').replaceChildren(createIcon('brand', 24));
   hydrateIcons();
 
-  $('btn-home').addEventListener('click', () => {
-    clearTimeout(state.preloadTimer);
-    $('view-workspace').hidden = true;
-    $('mobile-tab-bar').hidden = true;
-    $('share-banner').hidden = true;
-    $('lang-mismatch-banner').hidden = true;
-    $('view-intake').hidden = false;
-  });
+  $('btn-home').addEventListener('click', returnToIntake);
+  $('btn-ws-new')?.addEventListener('click', returnToIntake);
 
   $('btn-lang-en').addEventListener('click', () => setLanguage('en'));
   $('btn-lang-fr').addEventListener('click', () => setLanguage('fr'));
@@ -1648,13 +2129,22 @@ function bindEvents() {
     if (demos[0]) startDemo(demos[0]);
   });
 
-  // Debounced input validation feedback
+  // Debounced input validation & quick clear
   $('topic-input').addEventListener('input', () => {
+    const raw = $('topic-input').value;
+    $('btn-topic-clear').hidden = raw.length === 0;
+    showIntakeError('');
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       const val = $('topic-input').value;
       if (val.length > 500) $('topic-input').value = val.slice(0, 500);
     }, 150);
+  });
+  $('btn-topic-clear').addEventListener('click', () => {
+    $('topic-input').value = '';
+    $('btn-topic-clear').hidden = true;
+    showIntakeError('');
+    $('topic-input').focus();
   });
 
   // Depth pills
@@ -1677,15 +2167,35 @@ function bindEvents() {
   });
 
   $('file-input').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) {
-      state.compressedFile = null;
-      $('file-status').textContent = '';
-      return;
-    }
-    state.compressedFile = await compressImageIfNeeded(file);
-    const kb = Math.round((state.compressedFile?.size || 0) / 1024);
-    $('file-status').textContent = `${state.compressedFile.name} (${kb} KB)`;
+    await handleSelectedFile(e.target.files?.[0] || null);
+  });
+  $('btn-clear-file').addEventListener('click', () => {
+    $('file-input').value = '';
+    handleSelectedFile(null);
+  });
+  const dropzone = $('file-dropzone');
+  if (dropzone) {
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('is-dragover');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('is-dragover');
+    });
+    dropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('is-dragover');
+      const f = e.dataTransfer?.files?.[0] || null;
+      if (f) await handleSelectedFile(f);
+    });
+  }
+  $('youtube-input').addEventListener('input', () => {
+    showIntakeError('');
+    updateMediaCountBadge();
+  });
+  $('source-url-input').addEventListener('input', () => {
+    showIntakeError('');
+    updateMediaCountBadge();
   });
 
   $('intake-form').addEventListener('submit', submitScope);
@@ -1697,6 +2207,8 @@ function bindEvents() {
 
   $('chk-free-explore').addEventListener('change', (e) => {
     state.freeExplore = e.target.checked;
+    if (state.freeExplore) $('graph-locked-notice').hidden = true;
+    if (state.roadmap && state.activeModuleId) renderActiveModule();
   });
 
   $('btn-export-md').addEventListener('click', exportMarkdown);
@@ -1708,6 +2220,7 @@ function bindEvents() {
   $('btn-copy-share-url').addEventListener('click', async () => {
     await navigator.clipboard.writeText($('share-url-output').value);
     $('share-copy-status').textContent = t(state.uiLang, 'share.copied');
+    showToast(t(state.uiLang, 'share.copied'), 'success');
   });
 
   $('btn-clone-shared').addEventListener('click', async () => {
@@ -1718,7 +2231,8 @@ function bindEvents() {
   });
 
   $('btn-tablet-graph-toggle').addEventListener('click', () => {
-    $('workspace-grid').classList.toggle('is-graph-collapsed');
+    const collapsed = $('workspace-grid').classList.toggle('is-graph-collapsed');
+    $('btn-tablet-graph-toggle').setAttribute('aria-expanded', String(!collapsed));
   });
 
   // Concept Lab probes
@@ -1747,10 +2261,15 @@ function bindEvents() {
     }, 100);
   });
 
-  // Modal close buttons
+  // Modal close buttons & backdrop click-to-close
   for (const closeBtn of document.querySelectorAll('[data-close-modal]')) {
     closeBtn.addEventListener('click', () => {
       $(closeBtn.getAttribute('data-close-modal')).close();
+    });
+  }
+  for (const dlg of document.querySelectorAll('dialog.modal')) {
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
     });
   }
 
@@ -1758,6 +2277,7 @@ function bindEvents() {
   $('btn-voice-dictate').addEventListener('click', async () => {
     await voiceCtrl.dictateOnce(state.uiLang, (text) => {
       $('topic-input').value = text.slice(0, 500);
+      $('btn-topic-clear').hidden = $('topic-input').value.length === 0;
     });
   });
 
@@ -1772,6 +2292,10 @@ async function init() {
   graphRenderer = new SkillGraphRenderer($('skill-graph-wrap'), {
     lang: state.uiLang,
     onSelectModule: (mod) => openModule(mod),
+    onZoomChange: (pct) => {
+      const lbl = $('graph-zoom-label');
+      if (lbl) lbl.textContent = `${pct}%`;
+    },
   });
 
   setTheme(state.theme);
@@ -1788,7 +2312,10 @@ async function init() {
     // App still initializes cleanly with default UI config
   }
 
-  await checkPublicShareRoute();
+  const isShare = await checkPublicShareRoute();
+  if (!isShare) {
+    refreshRecentRoadmapsStrip();
+  }
 }
 
 init();

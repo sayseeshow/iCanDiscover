@@ -25,11 +25,11 @@
         </button>
 
         <div class="lang-switch" role="group" aria-label="Interface language">
-          <button type="button" class="lang-btn" id="btn-lang-en" data-lang="en">EN</button>
-          <button type="button" class="lang-btn" id="btn-lang-fr" data-lang="fr">FR</button>
+          <button type="button" class="lang-btn" id="btn-lang-en" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" id="btn-lang-fr" data-lang="fr" aria-pressed="false">FR</button>
         </div>
 
-        <button type="button" class="btn btn-ghost btn-icon-only" id="btn-theme-toggle" aria-label="Toggle dark mode">
+        <button type="button" class="btn btn-ghost btn-icon-only" id="btn-theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
           <span class="btn-icon" data-icon="moon" aria-hidden="true"></span>
         </button>
 
@@ -66,15 +66,18 @@
       <form id="intake-form" class="intake-card" novalidate>
         <label for="topic-input" class="sr-only" data-i18n="intake.label">What do you want to discover or master today?</label>
         <div class="topic-row">
-          <input
-            type="text"
-            id="topic-input"
-            class="topic-input"
-            maxlength="500"
-            autocomplete="off"
-            data-i18n-placeholder="intake.placeholder"
-            placeholder="What do you want to discover or master today?"
-          >
+          <div class="topic-input-wrap">
+            <input
+              type="text"
+              id="topic-input"
+              class="topic-input"
+              maxlength="500"
+              autocomplete="off"
+              data-i18n-placeholder="intake.placeholder"
+              placeholder="What do you want to discover or master today?"
+            >
+            <button type="button" class="topic-clear-btn" id="btn-topic-clear" hidden aria-label="Clear topic">&times;</button>
+          </div>
           <button type="button" class="btn btn-ghost btn-icon-only" id="btn-voice-dictate" hidden aria-label="Voice dictation">
             <span class="btn-icon" data-icon="mic" aria-hidden="true"></span>
           </button>
@@ -83,6 +86,7 @@
             <span data-i18n="intake.submit">Build Skill Graph</span>
           </button>
         </div>
+        <p id="intake-error" class="inline-error" role="alert" hidden></p>
 
         <div class="intake-options">
           <div class="depth-selector" role="radiogroup" aria-label="Curriculum depth">
@@ -100,14 +104,21 @@
           <button type="button" class="btn btn-ghost btn-sm material-toggle" id="btn-toggle-media" aria-expanded="false">
             <span class="btn-icon" data-icon="paperclip" aria-hidden="true"></span>
             <span data-i18n="intake.attachMaterial">Compile Photo / PDF / YouTube / Web URL</span>
+            <span id="media-count-badge" class="count-pill" hidden>0</span>
           </button>
 
           <div id="material-panel" class="material-panel" hidden>
             <div class="material-grid">
               <div class="material-field">
                 <label for="file-input" class="field-label" data-i18n="intake.fileLabel">Study Photo or PDF (&le; 4 MB)</label>
-                <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,application/pdf">
-                <span id="file-status" class="field-hint"></span>
+                <div class="file-dropzone" id="file-dropzone">
+                  <input type="file" id="file-input" class="file-input-native" accept="image/png,image/jpeg,image/webp,application/pdf">
+                  <span class="file-drop-hint" data-i18n="intake.fileDropHint">Drop image/PDF or click to browse</span>
+                </div>
+                <div class="file-status-row">
+                  <span id="file-status" class="field-hint"></span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-file" hidden data-i18n="intake.clearFile">Remove</button>
+                </div>
               </div>
               <div class="material-field">
                 <label for="youtube-input" class="field-label" data-i18n="intake.youtubeLabel">Public YouTube URL</label>
@@ -129,8 +140,28 @@
         <div id="demo-buttons" class="demo-buttons"></div>
       </div>
 
+      <section id="recent-roadmaps-strip" class="recent-strip" hidden aria-label="Recent roadmaps"></section>
+
       <!-- Express Scoping / Safety Refusal Card -->
       <section id="view-scoping" class="scoping-card" hidden aria-live="polite"></section>
+
+      <section class="intake-how-grid" aria-label="How iCanDiscover works">
+        <div class="how-card">
+          <span class="how-num">01</span>
+          <h2 class="how-title" data-i18n="how.step1Title">Scope &amp; Ground</h2>
+          <p class="how-desc" data-i18n="how.step1Desc">Enter any topic, photo, PDF, article, or YouTube video for a calibrated path.</p>
+        </div>
+        <div class="how-card">
+          <span class="how-num">02</span>
+          <h2 class="how-title" data-i18n="how.step2Title">Explore the Skill Graph</h2>
+          <p class="how-desc" data-i18n="how.step2Desc">Follow clear prerequisite nodes with interactive SVG diagrams and Concept Lab probes.</p>
+        </div>
+        <div class="how-card">
+          <span class="how-num">03</span>
+          <h2 class="how-title" data-i18n="how.step3Title">Self-Healing Mastery</h2>
+          <p class="how-desc" data-i18n="how.step3Desc">Diagnostic quizzes unlock next steps or inject targeted remediation with fresh analogies.</p>
+        </div>
+      </section>
     </section>
 
     <!-- Shared Read-Only Banner -->
@@ -147,6 +178,11 @@
 
     <!-- Main Interactive Workspace (Split Desktop / Adaptive Tablet / Tabbed Mobile) -->
     <section id="view-workspace" class="workspace" hidden>
+      <div id="ws-stream-banner" class="stream-status-bar" role="status" aria-live="polite" hidden>
+        <span class="stream-spinner" aria-hidden="true"></span>
+        <span id="ws-stream-text"></span>
+      </div>
+
       <div class="workspace-toolbar">
         <div class="toolbar-meta">
           <h2 id="ws-title" class="ws-title"></h2>
@@ -160,14 +196,20 @@
         </div>
 
         <div class="toolbar-actions">
-          <label class="toggle-inline toggle-compact" title="Preview any module freely">
+          <label class="toggle-inline toggle-compact" data-i18n-title="ws.freeExploreHint" title="Preview any module freely without waiting for prerequisites">
             <input type="checkbox" id="chk-free-explore">
             <span data-i18n="ws.freeExplore">Free Explore</span>
           </label>
 
           <div class="export-group">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-md" data-i18n="ws.exportMd">Export .md</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-anki" data-i18n="ws.exportAnki">Anki .csv</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-md">
+              <span class="btn-icon" data-icon="download" aria-hidden="true"></span>
+              <span data-i18n="ws.exportMd">Export .md</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-anki">
+              <span class="btn-icon" data-icon="download" aria-hidden="true"></span>
+              <span data-i18n="ws.exportAnki">Anki .csv</span>
+            </button>
           </div>
 
           <button type="button" class="btn btn-ghost btn-sm" id="btn-share-roadmap">
@@ -175,7 +217,12 @@
             <span data-i18n="ws.share">Share</span>
           </button>
 
-          <button type="button" class="btn btn-ghost btn-sm tablet-graph-toggle" id="btn-tablet-graph-toggle">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-ws-new">
+            <span class="btn-icon" data-icon="arrowLeft" aria-hidden="true"></span>
+            <span data-i18n="ws.newTopic">New Topic</span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-sm tablet-graph-toggle" id="btn-tablet-graph-toggle" aria-expanded="true">
             <span class="btn-icon" data-icon="graph" aria-hidden="true"></span>
             <span data-i18n="tabs.graph">Graph</span>
           </button>
@@ -189,11 +236,13 @@
             <h3 class="pane-title" data-i18n="graph.title">Skill Graph</h3>
             <div class="zoom-controls" role="group" aria-label="Graph zoom controls">
               <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-out" aria-label="Zoom out">&minus;</button>
-              <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-reset" data-i18n="graph.recenter">Recenter</button>
+              <span id="graph-zoom-label" class="zoom-readout" aria-hidden="true">100%</span>
               <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-graph-reset" data-i18n="graph.recenter">Recenter</button>
             </div>
           </div>
           <div id="skill-graph-wrap" class="svg-viewport" tabindex="0"></div>
+          <div id="graph-locked-notice" class="graph-locked-notice" role="status" hidden></div>
           <div class="graph-legend" id="graph-legend"></div>
           <div id="graph-live-region" class="sr-only" aria-live="polite"></div>
         </aside>
@@ -211,9 +260,18 @@
               <button type="button" class="btn btn-ghost btn-xs" id="btn-lab-clear-focus" hidden data-i18n="lab.resetFocus">Whole Module</button>
             </div>
             <div class="lab-actions" id="lab-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-probe="analogy" data-i18n="lab.analogy">Another Analogy</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-probe="edge_case" data-i18n="lab.edgeCase">Real-World Edge Case</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-probe="recall_challenge" data-i18n="lab.recall">Active Recall Challenge</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="analogy">
+                <span class="btn-icon" data-icon="lightbulb" aria-hidden="true"></span>
+                <span data-i18n="lab.analogy">Another Analogy</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="edge_case">
+                <span class="btn-icon" data-icon="alert" aria-hidden="true"></span>
+                <span data-i18n="lab.edgeCase">Real-World Edge Case</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-probe="recall_challenge">
+                <span class="btn-icon" data-icon="target" aria-hidden="true"></span>
+                <span data-i18n="lab.recall">Active Recall Challenge</span>
+              </button>
             </div>
             <div id="lab-result" class="lab-result" aria-live="polite"></div>
           </aside>
@@ -221,6 +279,8 @@
       </div>
     </section>
   </main>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Mobile Fixed Bottom Navigation Bar (< 768px) -->
   <nav id="mobile-tab-bar" class="mobile-tab-bar" aria-label="Mobile workspace navigation" hidden>
