@@ -561,26 +561,53 @@ async function generateRoadmap(payload) {
   if (state.busy) return;
   state.busy = true;
   state.isShareReadOnly = false;
+  state.roadmap = null;
+  state.activeModuleId = null;
   $('share-banner').hidden = true;
   $('graph-locked-notice').hidden = true;
   $('view-intake').hidden = true;
   $('view-workspace').hidden = false;
+  $('view-workspace').classList.add('is-loading-roadmap');
   $('mobile-tab-bar').hidden = false;
+  if (window.innerWidth < 768) {
+    setMobileTab('graph');
+  }
   $('ws-title').textContent = payload.topic;
+  $('ws-progress-fill').style.width = '0%';
+  $('ws-progress-bar').setAttribute('aria-valuenow', '0');
+  $('ws-progress-text').textContent = '0%';
+  $('ws-time-remaining').textContent = '';
   $('ws-stream-text').textContent = t(state.uiLang, 'ws.streamingInit');
   $('ws-stream-banner').hidden = false;
-  $('ws-module-stepper')?.replaceChildren();
-  renderSkeleton($('skill-graph-wrap'));
-  renderSkeleton($('pane-module'));
+  renderGraphLegend();
+  renderStepperSkeleton($('ws-module-stepper'));
+  const graphLoader = renderGraphLoadingState($('skill-graph-wrap'));
+  renderModuleLoadingState($('pane-module'), null);
   renderLabEmptyState();
 
   try {
+    let chunkCount = 0;
     const res = await streamRoadmap(payload, {
       onStatus: (ev) => {
-        if (ev.message) {
-          $('graph-live-region').textContent = ev.message;
-          $('ws-stream-text').textContent = ev.message;
+        const msg = ev.phase === 'scoping_applied'
+          ? t(state.uiLang, 'ws.streamingGraph')
+          : ev.message;
+        if (msg) {
+          $('graph-live-region').textContent = msg;
+          $('ws-stream-text').textContent = msg;
         }
+        if (ev.phase === 'scoping_applied') {
+          graphLoader.setPhase(1);
+        }
+      },
+      onChunk: () => {
+        if (chunkCount === 0) {
+          const msg = t(state.uiLang, 'ws.streamingGraphDrafting');
+          $('ws-stream-text').textContent = msg;
+          $('graph-live-region').textContent = msg;
+          graphLoader.setPhase(2);
+        }
+        chunkCount++;
       },
     });
     recordPipelineEvent('/api/roadmap', res);
@@ -611,15 +638,21 @@ async function generateRoadmap(payload) {
     await saveLocalRoadmap(state.roadmap);
     refreshRecentRoadmapsStrip();
 
+    $('view-workspace').classList.remove('is-loading-roadmap');
     renderWorkspace();
     const first = state.roadmap.graph.modules.find((m) => m.status === 'available') || state.roadmap.graph.modules[0];
-    if (first) await openModule(first);
+    if (first) {
+      $('ws-stream-text').textContent = t(state.uiLang, 'ws.streamingModule', { title: first.title });
+      await openModule(first);
+    }
   } catch (err) {
+    $('view-workspace').classList.remove('is-loading-roadmap');
     $('view-workspace').hidden = true;
     $('mobile-tab-bar').hidden = true;
     $('view-intake').hidden = false;
     handleApiError(err);
   } finally {
+    $('view-workspace').classList.remove('is-loading-roadmap');
     $('ws-stream-banner').hidden = true;
     state.busy = false;
   }
@@ -837,7 +870,7 @@ async function openModule(mod, forceLive = false) {
     return;
   }
 
-  renderSkeleton($('pane-module'));
+  renderModuleLoadingState($('pane-module'), mod);
   try {
     const data = await apiPostJson('/api/module', {
       roadmapId: state.roadmap.id,
@@ -1372,9 +1405,7 @@ async function finalizeModuleQuiz(summaryHost, mod, moduleData, questions, userA
   async function runRemediationRequest() {
     summary.replaceChildren();
     const loadingWrap = document.createElement('div');
-    loadingWrap.style.display = 'flex';
-    loadingWrap.style.alignItems = 'center';
-    loadingWrap.style.gap = '0.6rem';
+    loadingWrap.className = 'inline-loading-row';
     const sp = document.createElement('span');
     sp.className = 'stream-spinner';
     const msg = document.createElement('strong');
@@ -1656,7 +1687,7 @@ async function runConceptProbe(probeType) {
   }
 
   const host = $('lab-result');
-  renderSkeleton(host);
+  renderLabLoadingState(host);
 
   try {
     const res = await apiPostJson('/api/concept/probe', {
@@ -1877,6 +1908,160 @@ function renderSkeleton(target) {
   for (let i = 0; i < 3; i++) {
     const s = document.createElement('div');
     s.className = i === 1 ? 'skeleton skeleton-tall' : 'skeleton';
+    target.appendChild(s);
+  }
+}
+
+function renderStepperSkeleton(nav) {
+  if (!nav) return;
+  nav.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const pill = document.createElement('div');
+    pill.className = 'stepper-pill-skeleton';
+    pill.setAttribute('aria-hidden', 'true');
+    nav.appendChild(pill);
+  }
+}
+
+function renderGraphLoadingState(target) {
+  target.replaceChildren();
+  const wrap = document.createElement('div');
+  wrap.className = 'graph-loading-state';
+
+  const card = document.createElement('div');
+  card.className = 'graph-loading-card';
+  card.setAttribute('role', 'status');
+  card.setAttribute('aria-live', 'polite');
+
+  const headerRow = document.createElement('div');
+  headerRow.className = 'loading-header-row';
+  const sp = document.createElement('span');
+  sp.className = 'stream-spinner stream-spinner-lg';
+  sp.setAttribute('aria-hidden', 'true');
+  const title = document.createElement('span');
+  title.textContent = t(state.uiLang, 'graph.generatingTitle');
+  headerRow.append(sp, title);
+
+  const desc = document.createElement('p');
+  desc.className = 'loading-subtext';
+  desc.textContent = t(state.uiLang, 'graph.generatingDesc');
+
+  const bar = document.createElement('div');
+  bar.className = 'loading-progress-bar';
+  bar.setAttribute('aria-hidden', 'true');
+  const barInner = document.createElement('div');
+  barInner.className = 'loading-progress-indeterminate';
+  bar.appendChild(barInner);
+
+  const phasesWrap = document.createElement('div');
+  phasesWrap.className = 'loading-phases';
+  const phaseKeys = ['graph.generatingStep1', 'graph.generatingStep2', 'graph.generatingStep3'];
+  const pills = phaseKeys.map((key) => {
+    const pill = document.createElement('span');
+    pill.className = 'loading-phase-pill';
+    const dot = document.createElement('span');
+    dot.className = 'loading-phase-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const lbl = document.createElement('span');
+    lbl.textContent = t(state.uiLang, key);
+    pill.append(dot, lbl);
+    phasesWrap.appendChild(pill);
+    return pill;
+  });
+
+  function setPhase(activeIdx) {
+    pills.forEach((pill, idx) => {
+      pill.classList.toggle('is-done', idx < activeIdx);
+      pill.classList.toggle('is-active', idx === activeIdx);
+    });
+  }
+  setPhase(0);
+
+  card.append(headerRow, desc, bar, phasesWrap);
+  wrap.appendChild(card);
+  target.appendChild(wrap);
+  return { setPhase };
+}
+
+function renderModuleLoadingState(target, mod = null) {
+  target.replaceChildren();
+  target.setAttribute('dir', state.isRtl ? 'rtl' : 'ltr');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'module-loading-state';
+
+  const banner = document.createElement('div');
+  banner.className = 'module-loading-banner';
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+
+  const top = document.createElement('div');
+  top.className = 'module-loading-top';
+  const sp = document.createElement('span');
+  sp.className = 'stream-spinner stream-spinner-lg';
+  sp.setAttribute('aria-hidden', 'true');
+
+  const titles = document.createElement('div');
+  titles.className = 'module-loading-titles';
+  const heading = document.createElement('p');
+  heading.className = 'module-loading-heading';
+  heading.textContent = mod
+    ? t(state.uiLang, 'module.generatingTitle')
+    : t(state.uiLang, 'module.generatingWaitingGraph');
+  titles.appendChild(heading);
+
+  if (mod?.title) {
+    const modTitle = document.createElement('span');
+    modTitle.className = 'module-loading-target';
+    modTitle.textContent = mod.title;
+    titles.appendChild(modTitle);
+  }
+  top.append(sp, titles);
+
+  const desc = document.createElement('p');
+  desc.className = 'module-loading-desc';
+  desc.textContent = mod
+    ? t(state.uiLang, 'module.generatingDesc')
+    : t(state.uiLang, 'module.generatingWaitingGraphDesc');
+
+  const bar = document.createElement('div');
+  bar.className = 'loading-progress-bar';
+  bar.setAttribute('aria-hidden', 'true');
+  const barInner = document.createElement('div');
+  barInner.className = 'loading-progress-indeterminate';
+  bar.appendChild(barInner);
+
+  banner.append(top, desc, bar);
+
+  const skelWrap = document.createElement('div');
+  skelWrap.className = 'module-loading-skeletons';
+  skelWrap.setAttribute('aria-hidden', 'true');
+  for (const cls of ['skeleton skeleton-w-45', 'skeleton skeleton-tall', 'skeleton skeleton-w-75', 'skeleton', 'skeleton skeleton-tall']) {
+    const s = document.createElement('div');
+    s.className = cls;
+    skelWrap.appendChild(s);
+  }
+
+  wrap.append(banner, skelWrap);
+  target.appendChild(wrap);
+}
+
+function renderLabLoadingState(target) {
+  target.replaceChildren();
+  const status = document.createElement('div');
+  status.className = 'lab-loading-status';
+  status.setAttribute('role', 'status');
+  const sp = document.createElement('span');
+  sp.className = 'stream-spinner';
+  sp.setAttribute('aria-hidden', 'true');
+  const lbl = document.createElement('span');
+  lbl.textContent = t(state.uiLang, 'lab.generating');
+  status.append(sp, lbl);
+  target.appendChild(status);
+  for (const cls of ['skeleton', 'skeleton skeleton-w-75']) {
+    const s = document.createElement('div');
+    s.className = cls;
+    s.setAttribute('aria-hidden', 'true');
     target.appendChild(s);
   }
 }

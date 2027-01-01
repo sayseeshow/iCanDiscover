@@ -46,15 +46,15 @@ export async function runTests() {
     const keys = [
       'intake.emptyError', 'intake.fileTooLarge', 'intake.fileInvalidType', 'intake.recentHeading',
       'how.step1Title', 'how.step2Title', 'how.step3Title',
-      'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
-      'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.focusPrefix', 'lab.hide',
+      'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.streamingGraph', 'ws.streamingGraphDrafting', 'ws.streamingModule', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
+      'graph.generatingTitle', 'graph.generatingDesc', 'graph.generatingStep1', 'graph.generatingStep2', 'graph.generatingStep3', 'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.generating', 'lab.focusPrefix', 'lab.hide',
       'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
       'module.visualHint', 'module.visualParts',
-      'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'history.deleted',
+      'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'module.generatingTitle', 'module.generatingDesc', 'module.generatingWaitingGraph', 'module.generatingWaitingGraphDesc', 'history.deleted',
     ];
     for (const k of keys) {
-      const en = t('en', k, { prereq: 'X', answered: 1, total: 3 });
-      const fr = t('fr', k, { prereq: 'X', answered: 1, total: 3 });
+      const en = t('en', k, { prereq: 'X', answered: 1, total: 3, title: 'Mod' });
+      const fr = t('fr', k, { prereq: 'X', answered: 1, total: 3, title: 'Mod' });
       if (en === k || !en) throw new Error(`Missing EN translation for ${k}`);
       if (fr === k || !fr) throw new Error(`Missing FR translation for ${k}`);
     }
