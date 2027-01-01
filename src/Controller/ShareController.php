@@ -127,6 +127,53 @@ final class ShareController
             Response::error('NOT_FOUND', 'Shared roadmap not found.', 404);
         }
 
+        if ($userId !== null) {
+            $dupStmt = $pdo->prepare(
+                'SELECT id, title
+                 FROM roadmaps
+                 WHERE user_id = ? AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                 ORDER BY progress_pct DESC, updated_at DESC, id DESC
+                 LIMIT 20'
+            );
+            $dupStmt->execute([
+                $userId,
+                (string) $row['topic_normalized'],
+                (string) $row['language'],
+                (string) $row['level'],
+                (string) $row['depth_mode'],
+            ]);
+        } else {
+            $dupStmt = $pdo->prepare(
+                'SELECT id, title
+                 FROM roadmaps
+                 WHERE guest_session_id = ? AND user_id IS NULL AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                 ORDER BY progress_pct DESC, updated_at DESC, id DESC
+                 LIMIT 20'
+            );
+            $dupStmt->execute([
+                $guestId,
+                (string) $row['topic_normalized'],
+                (string) $row['language'],
+                (string) $row['level'],
+                (string) $row['depth_mode'],
+            ]);
+        }
+
+        $targetTitleLower = mb_strtolower(trim((string) $row['title']), 'UTF-8');
+        $existingRows = $dupStmt->fetchAll();
+        if (is_array($existingRows)) {
+            foreach ($existingRows as $ex) {
+                if (mb_strtolower(trim((string) ($ex['title'] ?? '')), 'UTF-8') === $targetTitleLower) {
+                    $touch = $pdo->prepare('UPDATE roadmaps SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+                    $touch->execute([(string) $ex['id']]);
+                    Response::json([
+                        'roadmapId' => (string) $ex['id'],
+                        'title' => (string) $ex['title'],
+                    ], 201);
+                }
+            }
+        }
+
         $newId = AuthService::uuidV4();
         $ins = $pdo->prepare(
             'INSERT INTO roadmaps

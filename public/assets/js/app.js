@@ -593,7 +593,7 @@ async function generateRoadmap(payload) {
       isRtl: Boolean(state.isRtl),
       level: payload.level || 'beginner',
       depthMode: payload.depthMode || 'standard',
-      progressPct: 0,
+      progressPct: Number.isFinite(Number(res.progressPct)) ? Number(res.progressPct) : 0,
       youtubeUrl: state.scopeInput?.youtubeUrl || null,
       videoTimestamps: Array.isArray(state.scopeData?.videoTimestamps) ? state.scopeData.videoTimestamps : [],
       groundingEnabled: Boolean(payload.groundingEnabled),
@@ -604,7 +604,7 @@ async function generateRoadmap(payload) {
         title: res.title,
         estimatedTotalMinutes: res.estimatedTotalMinutes,
         modules: res.modules || [],
-        quizState: {},
+        quizState: (res.quizState && typeof res.quizState === 'object') ? res.quizState : {},
       },
     };
     state.loadedModules.clear();

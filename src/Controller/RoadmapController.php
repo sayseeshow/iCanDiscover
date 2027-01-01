@@ -75,6 +75,38 @@ final class RoadmapController
             : null;
 
         try {
+            if ($materialContext === null && !$forceLive && $answers === []) {
+                $existing = self::findReusableRoadmap($tenant, $topic, $language, $level, $depthMode);
+                if ($existing !== null) {
+                    $graph = json_decode((string) ($existing['graph_json'] ?? ''), true);
+                    if (is_array($graph) && is_array($graph['modules'] ?? null) && $graph['modules'] !== []) {
+                        $pdo = Connection::get();
+                        $touch = $pdo->prepare('UPDATE roadmaps SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+                        $touch->execute([(string) $existing['id']]);
+
+                        $latencyMs = (int) round((microtime(true) - $startedAt) * 1000);
+                        MetricsRecorder::record('roadmap', 'history', true, $latencyMs);
+
+                        $payload = [
+                            'roadmapId' => (string) $existing['id'],
+                            'cacheHit' => true,
+                            'modelUsed' => 'history',
+                            'latencyMs' => $latencyMs,
+                            'title' => (string) ($graph['title'] ?? $existing['title']),
+                            'estimatedTotalMinutes' => (int) ($graph['estimatedTotalMinutes'] ?? 30),
+                            'modules' => $graph['modules'],
+                            'progressPct' => (int) ($existing['progress_pct'] ?? 0),
+                            'quizState' => is_array($graph['quizState'] ?? null) ? $graph['quizState'] : new \stdClass(),
+                        ];
+                        if ($wantsSse) {
+                            Response::sseEvent('complete', $payload);
+                            exit;
+                        }
+                        Response::json($payload);
+                    }
+                }
+            }
+
             if ($cacheKey !== null && !$forceLive) {
                 $cached = MetricsRecorder::getCachedContent($cacheKey);
                 if ($cached !== null) {
@@ -371,14 +403,74 @@ final class RoadmapController
         }
 
         $title = (string) ($roadmapData['title'] ?? $topic);
+        $topicNorm = mb_substr(TopicCanonicalizer::normalize($topic), 0, 255);
+        $langNorm = substr($language, 0, 10);
+        $levelNorm = substr($level, 0, 32);
+        $titleNorm = mb_substr($title, 0, 255);
         $graphJson = [
             'title' => $title,
             'estimatedTotalMinutes' => (int) ($roadmapData['estimatedTotalMinutes'] ?? 30),
             'modules' => $modules,
             'quizState' => new \stdClass(),
         ];
+        $encodedGraph = json_encode($graphJson, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $pdo = Connection::get();
+        $userId = $tenant['userId'] ?? null;
+        $guestId = $tenant['guestSessionId'] ?? null;
+
+        // Reuse an untouched 0%-progress unshared roadmap with the same canonical identity instead of creating duplicates
+        if ($userId !== null || $guestId !== null) {
+            if ($userId !== null) {
+                $findStmt = $pdo->prepare(
+                    'SELECT id, title, progress_pct, is_public_share
+                     FROM roadmaps
+                     WHERE user_id = ? AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                     ORDER BY updated_at DESC, id DESC
+                     LIMIT 20'
+                );
+                $findStmt->execute([$userId, $topicNorm, $langNorm, $levelNorm, $depthMode]);
+            } else {
+                $findStmt = $pdo->prepare(
+                    'SELECT id, title, progress_pct, is_public_share
+                     FROM roadmaps
+                     WHERE guest_session_id = ? AND user_id IS NULL AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                     ORDER BY updated_at DESC, id DESC
+                     LIMIT 20'
+                );
+                $findStmt->execute([$guestId, $topicNorm, $langNorm, $levelNorm, $depthMode]);
+            }
+            $candidates = $findStmt->fetchAll();
+            $targetTitleLower = mb_strtolower(trim($titleNorm), 'UTF-8');
+            if (is_array($candidates)) {
+                foreach ($candidates as $cand) {
+                    if (
+                        (int) ($cand['progress_pct'] ?? 0) === 0
+                        && (int) ($cand['is_public_share'] ?? 0) === 0
+                        && mb_strtolower(trim((string) ($cand['title'] ?? '')), 'UTF-8') === $targetTitleLower
+                    ) {
+                        $qaStmt = $pdo->prepare('SELECT 1 FROM quiz_attempts WHERE roadmap_id = ? LIMIT 1');
+                        $qaStmt->execute([(string) $cand['id']]);
+                        if ($qaStmt->fetchColumn() === false) {
+                            $updStmt = $pdo->prepare(
+                                'UPDATE roadmaps
+                                 SET topic = ?, title = ?, graph_json = ?, updated_at = CURRENT_TIMESTAMP
+                                 WHERE id = ?'
+                            );
+                            $updStmt->execute([
+                                mb_substr($topic, 0, 500),
+                                $titleNorm,
+                                $encodedGraph,
+                                (string) $cand['id'],
+                            ]);
+                            return (string) $cand['id'];
+                        }
+                    }
+                }
+            }
+        }
+
+        $roadmapId = AuthService::uuidV4();
         $stmt = $pdo->prepare(
             'INSERT INTO roadmaps
              (id, user_id, guest_session_id, share_token, is_public_share, topic, topic_normalized, language, level, depth_mode, title, graph_json, progress_pct, created_at, updated_at)
@@ -386,18 +478,64 @@ final class RoadmapController
         );
         $stmt->execute([
             $roadmapId,
-            $tenant['userId'],
-            $tenant['guestSessionId'],
+            $userId,
+            $guestId,
             mb_substr($topic, 0, 500),
-            mb_substr(TopicCanonicalizer::normalize($topic), 0, 255),
-            substr($language, 0, 10),
-            substr($level, 0, 32),
+            $topicNorm,
+            $langNorm,
+            $levelNorm,
             $depthMode,
-            mb_substr($title, 0, 255),
-            json_encode($graphJson, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $titleNorm,
+            $encodedGraph,
         ]);
 
         return $roadmapId;
+    }
+
+    /**
+     * @param array<string, mixed> $tenant
+     * @return array<string, mixed>|null
+     */
+    private static function findReusableRoadmap(
+        array $tenant,
+        string $topic,
+        string $language,
+        string $level,
+        string $depthMode
+    ): ?array {
+        $userId = $tenant['userId'] ?? null;
+        $guestId = $tenant['guestSessionId'] ?? null;
+        if ($userId === null && $guestId === null) {
+            return null;
+        }
+
+        $pdo = Connection::get();
+        $topicNorm = mb_substr(TopicCanonicalizer::normalize($topic), 0, 255);
+        $langNorm = substr($language, 0, 10);
+        $levelNorm = substr($level, 0, 32);
+
+        if ($userId !== null) {
+            $stmt = $pdo->prepare(
+                'SELECT *
+                 FROM roadmaps
+                 WHERE user_id = ? AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                 ORDER BY progress_pct DESC, is_public_share DESC, updated_at DESC, id DESC
+                 LIMIT 1'
+            );
+            $stmt->execute([$userId, $topicNorm, $langNorm, $levelNorm, $depthMode]);
+        } else {
+            $stmt = $pdo->prepare(
+                'SELECT *
+                 FROM roadmaps
+                 WHERE guest_session_id = ? AND user_id IS NULL AND topic_normalized = ? AND language = ? AND level = ? AND depth_mode = ?
+                 ORDER BY progress_pct DESC, is_public_share DESC, updated_at DESC, id DESC
+                 LIMIT 1'
+            );
+            $stmt->execute([$guestId, $topicNorm, $langNorm, $levelNorm, $depthMode]);
+        }
+
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
     }
 
     /**

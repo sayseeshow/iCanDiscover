@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Config\Env;
+use App\Controller\HistoryController;
 use App\Controller\RoadmapController;
 use App\Database\Connection;
 use App\Gemini\SchemaDefinitions;
@@ -259,6 +260,26 @@ $userTenant = ['userId' => 'google_sub_123', 'guestSessionId' => $guestA, 'tenan
 assertTrue(RoadmapController::findOwnedRoadmap($rmId1, $userTenant) !== null, 'Merged roadmap 1 belongs to Google user');
 assertTrue(RoadmapController::findOwnedRoadmap($rmId2, $userTenant) !== null, 'Merged roadmap 2 belongs to Google user');
 assertTrue(RoadmapController::findOwnedRoadmap($rmId1, $tenantA) === null, 'Merged roadmap is no longer anonymous guest-only');
+
+$rmId1Repeat = RoadmapController::persistRoadmap($userTenant, 'Python for Data', 'en', 'beginner', 'standard', $roadmapFixture);
+assertTrue($rmId1Repeat === $rmId1, 'persistRoadmap reuses untouched 0% roadmap instead of creating duplicate');
+
+// Simulate legacy duplicate rows (one 0% duplicate, one 66% progressed row, one 0% row with quiz attempt)
+$dupZeroId = AuthService::uuidV4();
+$dupProgId = AuthService::uuidV4();
+$insDup = $pdo->prepare(
+    'INSERT INTO roadmaps
+     (id, user_id, guest_session_id, share_token, is_public_share, topic, topic_normalized, language, level, depth_mode, title, graph_json, progress_pct, created_at, updated_at)
+     VALUES (?, ?, NULL, NULL, 0, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)'
+);
+$insDup->execute([$dupZeroId, 'google_sub_123', 'Python for Data', 'python-for-data', 'en', 'beginner', 'standard', 'Python for Data', json_encode($roadmapFixture), 0]);
+$insDup->execute([$dupProgId, 'google_sub_123', 'Python for Data', 'python-for-data', 'en', 'beginner', 'standard', 'Python for Data', json_encode($roadmapFixture), 66]);
+
+$historyItems = HistoryController::listForTenant($userTenant);
+$pythonItems = array_values(array_filter($historyItems, static fn(array $r): bool => $r['topic'] === 'Python for Data'));
+assertTrue(count($historyItems) === 2 && count($pythonItems) === 1 && $pythonItems[0]['id'] === $dupProgId && $pythonItems[0]['progressPct'] === 66, 'HistoryController keeps highest-progress roadmap and collapses duplicates');
+assertTrue(RoadmapController::findOwnedRoadmap($dupZeroId, $userTenant) === null, 'HistoryController prunes untouched 0% unshared duplicate rows');
+assertTrue(RoadmapController::findOwnedRoadmap($rmId1, $userTenant) === null, 'HistoryController prunes older 0% unshared duplicate row');
 
 fwrite(STDOUT, "\n4. Google RS256 ID Token Verification (ext-openssl)\n");
 
