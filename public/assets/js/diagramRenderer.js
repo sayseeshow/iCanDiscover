@@ -3,16 +3,85 @@ import { createIcon } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const ALLOWED_SVG_TAGS = new Set([
-  'svg', 'defs', 'marker', 'path', 'g', 'rect', 'circle', 'polygon', 'line', 'text', 'tspan',
+const CANONICAL_SVG_TAGS = new Map([
+  ['svg', 'svg'],
+  ['defs', 'defs'],
+  ['marker', 'marker'],
+  ['lineargradient', 'linearGradient'],
+  ['radialgradient', 'radialGradient'],
+  ['stop', 'stop'],
+  ['clippath', 'clipPath'],
+  ['pattern', 'pattern'],
+  ['path', 'path'],
+  ['g', 'g'],
+  ['rect', 'rect'],
+  ['circle', 'circle'],
+  ['ellipse', 'ellipse'],
+  ['polyline', 'polyline'],
+  ['polygon', 'polygon'],
+  ['line', 'line'],
+  ['text', 'text'],
+  ['tspan', 'tspan'],
+  ['title', 'title'],
 ]);
 
 const ALLOWED_SVG_ATTRS = new Set([
-  'viewBox', 'width', 'height', 'xmlns', 'd', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry',
-  'points', 'x1', 'y1', 'x2', 'y2', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray',
-  'marker-end', 'text-anchor', 'font-size', 'font-weight', 'font-family', 'transform',
-  'id', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'opacity',
+  'viewBox', 'width', 'height', 'preserveAspectRatio', 'xmlns',
+  'd', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'x1', 'y1', 'x2', 'y2',
+  'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
+  'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity',
+  'marker-end', 'marker-start', 'text-anchor', 'dominant-baseline',
+  'font-size', 'font-weight', 'font-family', 'letter-spacing',
+  'transform', 'id', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'opacity',
+  'offset', 'stop-color', 'stop-opacity', 'gradientUnits', 'gradientTransform', 'patternUnits', 'clip-path',
 ]);
+
+const DARK_INK_COLORS = new Set([
+  '#000', '#000000', '#111', '#111111', '#222', '#222222', '#0f172a', '#1e293b', 'black',
+]);
+
+export function parseSvgViewBox(rawViewBox) {
+  if (typeof rawViewBox === 'string') {
+    const parts = rawViewBox.trim().split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && parts.every((n) => Number.isFinite(n)) && parts[2] > 0 && parts[3] > 0) {
+      return { minX: parts[0], minY: parts[1], width: parts[2], height: parts[3] };
+    }
+  }
+  return { minX: 0, minY: 0, width: 720, height: 420 };
+}
+
+export function sanitizeSvgAttrValue(attrName, rawValue, tagName = '', { adaptThemeColors = false, idPrefix = '' } = {}) {
+  const val = String(rawValue ?? '').trim();
+  if (!val) return null;
+  const lower = val.toLowerCase();
+  if (lower.includes('javascript:') || lower.includes('vbscript:') || lower.includes('data:') || lower.includes('expression(')) {
+    return null;
+  }
+
+  if (attrName === 'id') {
+    if (!/^[a-zA-Z_][a-zA-Z0-9_:-]*$/.test(val)) return null;
+    return idPrefix ? `${idPrefix}${val}` : val;
+  }
+
+  if (attrName === 'transform') {
+    if (!/^[a-zA-Z0-9\s.,+\-()]+$/.test(val)) return null;
+    return val;
+  }
+
+  if (lower.includes('url(')) {
+    const match = val.match(/^url\(\s*#([a-zA-Z_][a-zA-Z0-9_:-]*)\s*\)$/);
+    if (!match) return null;
+    return idPrefix ? `url(#${idPrefix}${match[1]})` : `url(#${match[1]})`;
+  }
+
+  if (adaptThemeColors && (attrName === 'stroke' || (attrName === 'fill' && tagName === 'text'))) {
+    if (DARK_INK_COLORS.has(lower)) {
+      return 'var(--text-primary)';
+    }
+  }
+
+  return val;
+}
 
 function resolveCssVars(value) {
   if (!value || !value.includes('var(')) return value;
@@ -23,23 +92,34 @@ function resolveCssVars(value) {
   });
 }
 
-function sanitizeSvgNode(node) {
-  const tag = node.tagName.toLowerCase();
-  if (!ALLOWED_SVG_TAGS.has(tag)) return null;
-  const clone = document.createElementNS(SVG_NS, tag);
+function sanitizeSvgNode(node, opts = {}) {
+  const { resolveVars = true, adaptThemeColors = false, idPrefix = '', originalIdMap = null } = opts;
+  const lowerTag = node.tagName.toLowerCase();
+  const canonicalTag = CANONICAL_SVG_TAGS.get(lowerTag);
+  if (!canonicalTag) return null;
+  const clone = document.createElementNS(SVG_NS, canonicalTag);
+  let originalId = null;
   for (const attr of node.attributes) {
     if (attr.name.toLowerCase().startsWith('on')) continue;
     if (!ALLOWED_SVG_ATTRS.has(attr.name)) continue;
-    clone.setAttribute(attr.name, resolveCssVars(attr.value));
+    const safeVal = sanitizeSvgAttrValue(attr.name, attr.value, lowerTag, { adaptThemeColors, idPrefix });
+    if (safeVal === null) continue;
+    if (attr.name === 'id') {
+      originalId = attr.value.trim();
+    }
+    clone.setAttribute(attr.name, resolveVars ? resolveCssVars(safeVal) : safeVal);
   }
-  if (tag === 'svg') {
+  if (originalId && originalIdMap && !originalIdMap.has(originalId)) {
+    originalIdMap.set(originalId, clone);
+  }
+  if (lowerTag === 'svg') {
     clone.setAttribute('xmlns', SVG_NS);
   }
   for (const child of node.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
       clone.appendChild(document.createTextNode(child.textContent || ''));
     } else if (child.nodeType === Node.ELEMENT_NODE) {
-      const safeChild = sanitizeSvgNode(child);
+      const safeChild = sanitizeSvgNode(child, opts);
       if (safeChild) clone.appendChild(safeChild);
     }
   }
@@ -167,8 +247,10 @@ function computeDiagramDag(nodes, edges, isMobile) {
   return { pos, width: Math.max(300, width), height: Math.max(180, height) };
 }
 
+let visualSvgUid = 0;
+
 /**
- * Renders any of the 5 structured diagram contracts cleanly using DOM/SVG APIs (zero innerHTML).
+ * Renders any of the 6 structured diagram contracts cleanly using DOM/SVG APIs (zero innerHTML).
  */
 export function renderDiagram(container, diagram, { lang = 'en', onInspectNode } = {}) {
   container.replaceChildren();
@@ -188,7 +270,9 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
 
   const isGraphType = diagram?.type === 'concept_map' || diagram?.type === 'flowchart';
   const hasNodes = Array.isArray(diagram?.nodes) && diagram.nodes.length > 0;
-  let showFallbackList = !isGraphType && !['timeline', 'comparison', 'code_walkthrough'].includes(diagram?.type);
+  const isVisualSvg = diagram?.type === 'visual_svg' && typeof diagram?.svgMarkup === 'string' && diagram.svgMarkup.trim().length > 0;
+  const isSvgCapable = (isGraphType && hasNodes) || isVisualSvg;
+  let showFallbackList = !isSvgCapable && !['timeline', 'comparison', 'code_walkthrough'].includes(diagram?.type);
   let scale = 1;
   let panX = 0;
   let panY = 0;
@@ -223,7 +307,7 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
   btnToggleView.className = 'btn btn-ghost btn-xs diagram-action-btn';
   btnToggleView.append(createIcon('list', 14), document.createTextNode(t(lang, 'module.listView')));
 
-  if (isGraphType && hasNodes) {
+  if (isSvgCapable) {
     const zoomPill = document.createElement('div');
     zoomPill.className = 'segmented-zoom';
     zoomPill.setAttribute('role', 'group');
@@ -553,10 +637,144 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
       viewport.style.aspectRatio = String(aspect);
       viewport.appendChild(svg);
 
+      attachViewportPanZoom(viewport, svg);
+
+      const hint = document.createElement('p');
+      hint.className = 'diagram-hint';
+      hint.textContent = t(lang, 'module.diagramHint');
+
+      activeSvg = svg;
+      applyDiagTransform();
+      contentHost.replaceChildren(viewport, hint);
+      return;
+    }
+
+    if (isVisualSvg) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(diagram.svgMarkup, 'image/svg+xml');
+      const parserErr = doc.querySelector('parsererror');
+      const srcSvg = doc.documentElement;
+      if (parserErr || !srcSvg || srcSvg.tagName.toLowerCase() !== 'svg') {
+        renderFallback();
+        return;
+      }
+
+      const vb = parseSvgViewBox(srcSvg.getAttribute('viewBox'));
+      vbMinX = vb.minX;
+      vbMinY = vb.minY;
+      vbWidth = vb.width;
+      vbHeight = vb.height;
+
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', `${vbMinX} ${vbMinY} ${vbWidth} ${vbHeight}`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', diagram.title || 'Visual illustration');
+
+      const g = document.createElementNS(SVG_NS, 'g');
+      vpGroup = g;
+      svg.appendChild(g);
+
+      const idPrefix = `vsvg-${++visualSvgUid}-`;
+      const originalIdMap = new Map();
+      for (const child of srcSvg.childNodes) {
+        if (child.nodeType !== Node.ELEMENT_NODE) continue;
+        const safeChild = sanitizeSvgNode(child, {
+          resolveVars: false,
+          adaptThemeColors: true,
+          idPrefix,
+          originalIdMap,
+        });
+        if (safeChild) g.appendChild(safeChild);
+      }
+
+      const viewport = document.createElement('div');
+      viewport.className = 'svg-viewport diagram-svg-viewport diagram-visual-svg-viewport';
+      const aspect = Math.max(0.85, Math.min(2.2, vbWidth / Math.max(1, vbHeight)));
+      viewport.style.aspectRatio = String(aspect);
+      viewport.appendChild(svg);
+      attachViewportPanZoom(viewport, svg);
+
+      const nodesOut = [viewport];
+      if (diagram.caption) {
+        const cap = document.createElement('p');
+        cap.className = 'diagram-caption';
+        cap.textContent = diagram.caption;
+        nodesOut.push(cap);
+      }
+
+      if (hasNodes) {
+        const partsRow = document.createElement('div');
+        partsRow.className = 'diagram-part-chips';
+        const partsLabel = document.createElement('span');
+        partsLabel.className = 'diagram-parts-label';
+        partsLabel.textContent = t(lang, 'module.visualParts');
+        partsRow.appendChild(partsLabel);
+
+        const partRefs = [];
+        const selectPart = (node) => {
+          for (const pr of partRefs) {
+            const isActive = pr.node.id === node.id;
+            pr.chip.classList.toggle('is-selected', isActive);
+            pr.chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            if (pr.svgEl) {
+              pr.svgEl.classList.toggle('is-svg-part-active', isActive);
+              pr.svgEl.classList.toggle('is-svg-part-dimmed', !isActive);
+            }
+          }
+          showInspector(node);
+        };
+
+        for (const n of diagram.nodes) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip diagram-part-chip';
+          chip.setAttribute('aria-pressed', 'false');
+          chip.textContent = n.label || n.id || '';
+          chip.addEventListener('click', () => selectPart(n));
+          partsRow.appendChild(chip);
+
+          const svgEl = n.id ? originalIdMap.get(n.id) || null : null;
+          if (svgEl) {
+            svgEl.classList.add('svg-part-interactive');
+            svgEl.setAttribute('tabindex', '0');
+            svgEl.setAttribute('role', 'button');
+            svgEl.setAttribute('aria-label', `${n.label || n.id}: ${n.description || ''}`);
+            const tip = document.createElementNS(SVG_NS, 'title');
+            tip.textContent = (n.label || n.id) + (n.description ? ` — ${n.description}` : '');
+            svgEl.appendChild(tip);
+            svgEl.addEventListener('click', (e) => {
+              e.stopPropagation();
+              selectPart(n);
+            });
+            svgEl.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectPart(n);
+              }
+            });
+          }
+          partRefs.push({ node: n, chip, svgEl });
+        }
+
+        nodesOut.push(partsRow);
+        const hint = document.createElement('p');
+        hint.className = 'diagram-hint';
+        hint.textContent = t(lang, 'module.visualHint');
+        nodesOut.push(hint);
+      }
+
+      activeSvg = svg;
+      applyDiagTransform();
+      contentHost.replaceChildren(...nodesOut);
+      return;
+    }
+
+    function attachViewportPanZoom(viewport, svg) {
       let dragging = false;
       let lastPt = null;
       viewport.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('g[role="button"]')) return;
+        if (e.target.closest('[role="button"]')) return;
         dragging = true;
         lastPt = { x: e.clientX, y: e.clientY };
         viewport.classList.add('is-panning');
@@ -590,15 +808,6 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
         },
         { passive: false }
       );
-
-      const hint = document.createElement('p');
-      hint.className = 'diagram-hint';
-      hint.textContent = t(lang, 'module.diagramHint');
-
-      activeSvg = svg;
-      applyDiagTransform();
-      contentHost.replaceChildren(viewport, hint);
-      return;
     }
 
     if (diagram?.type === 'timeline' && Array.isArray(diagram.steps)) {

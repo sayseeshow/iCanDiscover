@@ -125,8 +125,8 @@ foreach (TopicCanonicalizer::DEMO_TOPICS as $slug => $cfg) {
             PromptBuilder::moduleSystemInstruction(),
             [['text' => PromptBuilder::buildModulePrompt($topic, $modTitle, $modObj, 'beginner', $lang, $cfg['codeVerification'])]],
             SchemaDefinitions::module(),
-            2400,
-            'MEDIUM',
+            5500,
+            'LOW',
             $tools,
             static function (array $d): array {
                 $errs = SchemaValidator::validateDiagramSemantics($d['diagram'] ?? [], false);

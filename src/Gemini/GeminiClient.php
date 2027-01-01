@@ -221,7 +221,7 @@ final class GeminiClient
                 $systemInstruction,
                 $userParts,
                 $responseSchema,
-                max($maxOutputTokens, 4096),
+                max($maxOutputTokens, 8192),
                 $thinkingLevel,
                 []
             );

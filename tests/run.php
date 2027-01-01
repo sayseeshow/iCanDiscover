@@ -199,6 +199,31 @@ $codeDiag = [
 ];
 assertTrue(SchemaValidator::validateDiagramSemantics($codeDiag, false) === [], 'Code walkthrough diagram passes semantic checks');
 
+$visualSvgDiag = [
+    'type' => 'visual_svg',
+    'title' => 'Pin-Tumbler Lock Cross-Section',
+    'caption' => 'Key ridges lift key pins and driver pins to align cleanly at the shear line.',
+    'svgMarkup' => '<svg viewBox="0 0 720 420" xmlns="http://www.w3.org/2000/svg"><g id="cylinder"><rect x="80" y="100" width="420" height="180" rx="14" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-width="2"/></g><g id="shear_line"><line x1="80" y1="190" x2="500" y2="190" stroke="var(--emerald)" stroke-dasharray="6 4" stroke-width="2"/></g></svg>',
+    'nodes' => [
+        ['id' => 'cylinder', 'label' => 'Lock Cylinder', 'description' => 'Outer housing and rotating plug'],
+        ['id' => 'shear_line', 'label' => 'Shear Line', 'description' => 'Boundary where pins must align to turn the plug'],
+    ],
+    'fallbackNodes' => [
+        ['id' => 'cylinder', 'label' => 'Lock Cylinder', 'summary' => 'Outer housing and rotating plug'],
+        ['id' => 'shear_line', 'label' => 'Shear Line', 'summary' => 'Pin alignment plane'],
+    ],
+];
+assertTrue(SchemaValidator::validate(['diagram' => $visualSvgDiag] + ['summary' => 's', 'explanationSteps' => [['title' => 'a', 'body' => 'b'], ['title' => 'c', 'body' => 'd']], 'analogy' => 'a', 'keyTakeaways' => ['1', '2', '3'], 'quiz' => $moduleFixture['quiz']], SchemaDefinitions::module()) === [], 'Visual SVG module fixture passes schema validation');
+assertTrue(SchemaValidator::validateDiagramSemantics($visualSvgDiag, false) === [], 'Valid visual_svg diagram passes semantic checks');
+
+$unsafeVisualSvg = $visualSvgDiag;
+$unsafeVisualSvg['svgMarkup'] = '<svg viewBox="0 0 100 100"><script>alert(1)</script><rect x="0" y="0" width="50" height="50"/></svg>';
+assertTrue(SchemaValidator::validateDiagramSemantics($unsafeVisualSvg, false) !== [], 'Unsafe visual_svg with <script> is rejected');
+
+$badEventVisualSvg = $visualSvgDiag;
+$badEventVisualSvg['svgMarkup'] = '<svg viewBox="0 0 100 100"><rect x="0" y="0" width="50" height="50" onclick="alert(1)"/></svg>';
+assertTrue(SchemaValidator::validateDiagramSemantics($badEventVisualSvg, false) !== [], 'Unsafe visual_svg with onclick handler is rejected');
+
 $badQuiz = $moduleFixture['quiz'];
 $badQuiz[0]['correctIndex'] = 99;
 assertTrue(SchemaValidator::validateQuizSemantics($badQuiz, 3, 4) !== [], 'Quiz out-of-bounds correctIndex rejected');

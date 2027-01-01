@@ -1,4 +1,5 @@
 import { computeDagLayout } from '../public/assets/js/graphRenderer.js';
+import { parseSvgViewBox, sanitizeSvgAttrValue } from '../public/assets/js/diagramRenderer.js';
 import { t } from '../public/assets/js/i18n.js';
 
 export async function runTests() {
@@ -48,6 +49,7 @@ export async function runTests() {
       'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
       'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.focusPrefix', 'lab.hide',
       'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
+      'module.visualHint', 'module.visualParts',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'history.deleted',
     ];
     for (const k of keys) {
@@ -55,6 +57,28 @@ export async function runTests() {
       const fr = t('fr', k, { prereq: 'X', answered: 1, total: 3 });
       if (en === k || !en) throw new Error(`Missing EN translation for ${k}`);
       if (fr === k || !fr) throw new Error(`Missing FR translation for ${k}`);
+    }
+  });
+
+  check('parseSvgViewBox and sanitizeSvgAttrValue handle visual_svg security & theme colors', () => {
+    const vb = parseSvgViewBox('0 0 720 420');
+    if (vb.width !== 720 || vb.height !== 420) throw new Error('Unexpected viewBox dimensions');
+    const fallbackVb = parseSvgViewBox('invalid');
+    if (fallbackVb.width !== 720 || fallbackVb.height !== 420) throw new Error('Expected default viewBox fallback');
+
+    if (sanitizeSvgAttrValue('fill', 'javascript:alert(1)', 'rect') !== null) {
+      throw new Error('Expected javascript: attribute value to be rejected');
+    }
+    if (sanitizeSvgAttrValue('fill', 'url(https://evil.example/x.svg#a)', 'rect') !== null) {
+      throw new Error('Expected external url(...) to be rejected');
+    }
+    const localUrl = sanitizeSvgAttrValue('marker-end', 'url(#arrow)', 'path', { idPrefix: 'vsvg-1-' });
+    if (localUrl !== 'url(#vsvg-1-arrow)') {
+      throw new Error(`Expected prefixed local url(#), got ${localUrl}`);
+    }
+    const adaptedStroke = sanitizeSvgAttrValue('stroke', '#000000', 'line', { adaptThemeColors: true });
+    if (adaptedStroke !== 'var(--text-primary)') {
+      throw new Error(`Expected dark stroke normalization, got ${adaptedStroke}`);
     }
   });
 

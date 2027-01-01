@@ -262,7 +262,7 @@ final class SchemaDefinitions
                 'type' => 'STRING',
                 'enum' => $simplified
                     ? ['concept_map', 'flowchart']
-                    : ['concept_map', 'flowchart', 'timeline', 'comparison', 'code_walkthrough'],
+                    : ['concept_map', 'flowchart', 'timeline', 'comparison', 'code_walkthrough', 'visual_svg'],
             ],
             'title' => ['type' => 'STRING'],
             'nodes' => [
@@ -361,6 +361,8 @@ final class SchemaDefinitions
                     ],
                 ],
             ];
+            $props['svgMarkup'] = ['type' => 'STRING', 'nullable' => true];
+            $props['caption'] = ['type' => 'STRING', 'nullable' => true];
         }
 
         return [

@@ -11,7 +11,7 @@ iCanDiscover is a full-stack adaptive learning engine built for the **Build the 
 - **Backend (`src/`, `public/api/index.php`)**: Pure **PHP 8.2+** with zero third-party Composer packages or frameworks. Uses native PHP extensions (`ext-curl`, `ext-pdo`, `pdo_mysql` / `pdo_sqlite`, `ext-json`, `ext-openssl`, `ext-fileinfo`, `ext-mbstring`).
 - **Frontend (`public/`)**: Semantic **HTML5**, native **CSS3** (custom properties, light/dark themes, responsive desktop split / tablet hybrid / mobile thumb-tabbed layouts, RTL support, WCAG AA), and **ES2022 Modules** with zero bundlers, zero frameworks, and zero CDN dependencies.
 - **Database (`migrations/mysql/` & `migrations/sqlite/`)**: MariaDB / MySQL 8+ in production via `PDO` prepared statements, plus a drop-in SQLite adapter (`DB_DRIVER=sqlite`) for instant local testing and automated test execution.
-- **SVG Visualization Engine**: Zero-dependency native SVG DAG Skill Graph (`graphRenderer.js`) and 5-type diagram renderer (`concept_map`, `flowchart`, `timeline`, `comparison`, `code_walkthrough` in `diagramRenderer.js`) built strictly via `createElementNS` + `textContent` (zero `innerHTML`).
+- **SVG Visualization Engine**: Zero-dependency native SVG DAG Skill Graph (`graphRenderer.js`) and 6-type diagram renderer (`concept_map`, `flowchart`, `timeline`, `comparison`, `code_walkthrough`, `visual_svg` in `diagramRenderer.js`) built strictly via `createElementNS` + `textContent` (zero `innerHTML`).
 
 ---
 

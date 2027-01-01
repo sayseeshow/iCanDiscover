@@ -166,8 +166,8 @@ final class ModuleController
                 PromptBuilder::moduleSystemInstruction(),
                 $parts,
                 SchemaDefinitions::module(),
-                2400,
-                'MEDIUM',
+                5500,
+                'LOW',
                 $tools,
                 static function (array $d): array {
                     $errs = SchemaValidator::validateDiagramSemantics($d['diagram'] ?? [], false);

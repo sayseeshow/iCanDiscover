@@ -199,7 +199,7 @@ final class SchemaValidator
         $type = (string) ($diagram['type'] ?? '');
         $allowed = $isSimplified
             ? ['concept_map', 'flowchart']
-            : ['concept_map', 'flowchart', 'timeline', 'comparison', 'code_walkthrough'];
+            : ['concept_map', 'flowchart', 'timeline', 'comparison', 'code_walkthrough', 'visual_svg'];
 
         if (!in_array($type, $allowed, true)) {
             return ['diagram.type "' . $type . '" is invalid'];
@@ -254,6 +254,22 @@ final class SchemaValidator
             $lines = $diagram['codeLines'] ?? null;
             if (!is_array($lines) || count($lines) < 3 || count($lines) > 25) {
                 $errors[] = 'code_walkthrough diagram.codeLines must contain 3 to 25 lines';
+            }
+        } elseif ($type === 'visual_svg') {
+            $svg = $diagram['svgMarkup'] ?? null;
+            if (!is_string($svg) || trim($svg) === '') {
+                $errors[] = 'visual_svg diagram.svgMarkup must be a non-empty SVG string';
+            } else {
+                $len = mb_strlen($svg);
+                if ($len < 40 || $len > 24000) {
+                    $errors[] = 'visual_svg diagram.svgMarkup length out of bounds (40..24000 chars)';
+                }
+                if (stripos($svg, '<svg') === false || stripos($svg, '</svg>') === false) {
+                    $errors[] = 'visual_svg diagram.svgMarkup must contain a complete <svg>...</svg> element';
+                }
+                if (preg_match('/<\s*(script|foreignobject|iframe|object|embed|style)\b|javascript:|vbscript:|\bon[a-z]+\s*=/i', $svg) === 1) {
+                    $errors[] = 'visual_svg diagram.svgMarkup contains disallowed tags or active attributes';
+                }
             }
         }
 

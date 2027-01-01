@@ -71,7 +71,10 @@ final class PromptBuilder
             '- explanationSteps: 2 to 5 concrete steps.',
             '- analogy: memorable everyday analogy.',
             '- keyTakeaways: exactly 3 concise bullets.',
-            '- diagram: pick the best fit among concept_map, flowchart, timeline, comparison, code_walkthrough. Always populate fallbackNodes (2-10 items). For concept_map/flowchart ensure every edge from/to matches a node id.',
+            '- diagram: pick the best fit among visual_svg, concept_map, flowchart, timeline, comparison, code_walkthrough. Always populate fallbackNodes (2-10 items).',
+            '- Use visual_svg whenever the module teaches physical objects, mechanisms (e.g., locks, engines, tools), anatomy/biology, architecture, optics/physics apparatus, circuits, or spatial geometry where seeing actual component shapes, cross-sections, or spatial layout is essential.',
+            '- For visual_svg: output svgMarkup as a crisp, compact standalone <svg viewBox="0 0 720 420"> (keep svgMarkup concise, <= 4500 chars, integer coordinates) cross-section/illustration using geometric primitives (rect, circle, ellipse, line, polyline, polygon, path, g, text, defs, marker, linearGradient) with clear non-overlapping labels, force/motion arrows, and generous margins. Never use <script>, <foreignObject>, <image>, <style>, style="...", on* events, or external URLs. Use presentation attributes and theme CSS variables (var(--text-primary), var(--text-secondary), var(--bg-card), var(--bg-subtle), var(--border-strong), var(--accent), var(--emerald), var(--amber), var(--purple)) so it adapts cleanly to light and dark modes. Also populate caption (1 sentence) and nodes (2-8 key illustrated parts whose id matches <g id="..."> inside svgMarkup).',
+            '- For concept_map/flowchart ensure every edge from/to matches a node id.',
             '- quiz: 3 to 4 diagnostic multiple-choice questions tagged with snake_case conceptTag and cognitiveLevel (recall|apply|analyze), with immediate explanation.',
             '- Write all prose, diagram labels, and quiz items strictly in the requested target language.',
         ]);

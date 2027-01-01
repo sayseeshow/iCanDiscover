@@ -1468,6 +1468,49 @@ html, body {
 .diagram-svg-viewport {
   min-height: 180px;
 }
+.diagram-visual-svg-viewport {
+  min-height: 230px;
+  max-height: 68vh;
+  background-color: var(--bg-card);
+}
+.diagram-caption {
+  margin: 0.55rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.diagram-part-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+.diagram-parts-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-inline-end: 0.15rem;
+}
+.diagram-part-chip {
+  font-size: 0.8rem;
+  padding: 0.28rem 0.65rem;
+}
+.svg-part-interactive {
+  cursor: pointer;
+  transition: opacity 0.18s ease, filter 0.18s ease;
+}
+.svg-part-interactive:hover,
+.svg-part-interactive:focus-visible {
+  filter: drop-shadow(0 0 4px var(--accent));
+}
+.svg-part-interactive.is-svg-part-active {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px var(--accent));
+}
+.svg-part-interactive.is-svg-part-dimmed {
+  opacity: 0.42;
+}
 .diagram-node-inspector {
   margin-top: 0.65rem;
   padding: 0.75rem;
