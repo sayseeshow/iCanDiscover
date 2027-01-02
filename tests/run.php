@@ -12,6 +12,7 @@ use App\Controller\HistoryController;
 use App\Controller\RoadmapController;
 use App\Controller\ShareController;
 use App\Database\Connection;
+use App\Gemini\GeminiClient;
 use App\Gemini\SchemaDefinitions;
 use App\Http\CsrfGuard;
 use App\Http\RateLimiter;
@@ -511,6 +512,121 @@ assertTrue(
     str_contains($unknownShareHtml, '<title>Shared Skill Graph — iCanDiscover</title>')
     && str_contains($unknownShareHtml, 'content="summary_large_image"'),
     'Unknown share token falls back cleanly to branded share meta tags'
+);
+
+fwrite(STDOUT, "\n8. Gemini Decisions API Triage & Fallback Chain\n");
+
+$parsedSafeDecision = GeminiClient::parseDecisionResponse([
+    'answers' => [
+        'is_safe' => ['type' => 'noul', 'noul' => 0.96, 'confidence' => 0.96],
+        'refusal_category' => ['type' => 'choice', 'choice' => 'unsafe'],
+        'needs_grounding' => ['type' => 'noul', 'noul' => 0.12],
+        'needs_code_verification' => ['type' => 'noul', 'noul' => 0.91],
+        'is_rtl' => ['type' => 'noul', 'noul' => 0.01],
+        'language_group' => ['type' => 'choice', 'choice' => 'fr'],
+    ],
+    'usage' => [
+        'total_input_tokens' => 88,
+        'total_output_tokens' => 0,
+    ],
+], 'gemini-decision-2', 'en');
+assertTrue(
+    $parsedSafeDecision['modelUsed'] === 'gemini-decision-2'
+    && $parsedSafeDecision['data']['isSafe'] === true
+    && $parsedSafeDecision['data']['refusalCategory'] === null
+    && $parsedSafeDecision['data']['needsCodeVerification'] === true
+    && $parsedSafeDecision['data']['detectedLanguage'] === 'fr'
+    && $parsedSafeDecision['usage']['promptTokens'] === 88
+    && $parsedSafeDecision['usage']['outputTokens'] === 0,
+    'Decisions API safe payload maps calibrated probabilities and zero output tokens cleanly'
+);
+
+$parsedUnsafeDecision = GeminiClient::parseDecisionResponse([
+    'answers' => [
+        'is_safe' => ['type' => 'noul', 'noul' => 0.04, 'confidence' => 0.96],
+        'refusal_category' => ['type' => 'choice', 'choice' => 'clinical_medical'],
+        'needs_grounding' => ['type' => 'noul', 'noul' => 0.1],
+        'needs_code_verification' => ['type' => 'noul', 'noul' => 0.01],
+        'is_rtl' => ['type' => 'noul', 'noul' => 0.0],
+        'language_group' => ['type' => 'choice', 'choice' => 'other'],
+    ],
+    'usage' => ['total_input_tokens' => 95, 'total_output_tokens' => 0],
+], 'gemini-decision-1', 'fr');
+assertTrue(
+    $parsedUnsafeDecision['data']['isSafe'] === false
+    && $parsedUnsafeDecision['data']['refusalCategory'] === 'clinical_medical'
+    && $parsedUnsafeDecision['data']['detectedLanguage'] === 'fr'
+    && str_contains((string) $parsedUnsafeDecision['data']['refusalReason'], 'professionnel de santé'),
+    'Decisions API unsafe payload maps refusalCategory and localized refusalReason cleanly'
+);
+
+$pdo->exec("DELETE FROM system_cache WHERE cache_key LIKE 'model_no_decisions:%'");
+$attemptLog1 = [];
+$resPrimary = GeminiClient::runSafetyTriage(
+    "uiLanguage=en\n<untrusted_input>\nPython lists\n</untrusted_input>",
+    250,
+    static function (string $model) use (&$attemptLog1): array {
+        $attemptLog1[] = $model;
+        return ['data' => ['isSafe' => true, 'detectedLanguage' => 'en', 'isRtl' => false, 'needsGrounding' => false, 'needsCodeVerification' => true], 'modelUsed' => $model, 'toolsUsed' => [], 'sources' => [], 'usage' => []];
+    }
+);
+assertTrue($attemptLog1 === ['gemini-decision-2'] && $resPrimary['modelUsed'] === 'gemini-decision-2', 'runSafetyTriage tries gemini-decision-2 first');
+
+$attemptLog2 = [];
+$resTransientFallback = GeminiClient::runSafetyTriage(
+    "uiLanguage=en\n<untrusted_input>\nPython lists\n</untrusted_input>",
+    250,
+    static function (string $model) use (&$attemptLog2): array {
+        $attemptLog2[] = $model;
+        if ($model === 'gemini-decision-2') {
+            throw new \RuntimeException('Gemini API error HTTP 503: upstream unavailable');
+        }
+        return ['data' => ['isSafe' => true, 'detectedLanguage' => 'en', 'isRtl' => false, 'needsGrounding' => false, 'needsCodeVerification' => true], 'modelUsed' => $model, 'toolsUsed' => [], 'sources' => [], 'usage' => []];
+    }
+);
+assertTrue(
+    $attemptLog2 === ['gemini-decision-2', 'gemini-decision-1']
+    && $resTransientFallback['modelUsed'] === 'gemini-decision-1'
+    && (int) $pdo->query("SELECT COUNT(*) FROM system_cache WHERE cache_key = 'model_no_decisions:gemini-decision-2'")->fetchColumn() === 0,
+    'Transient 503 on gemini-decision-2 falls back to gemini-decision-1 without caching unsupported'
+);
+
+$attemptLog3 = [];
+$resNotFoundFallback = GeminiClient::runSafetyTriage(
+    "uiLanguage=en\n<untrusted_input>\nPython lists\n</untrusted_input>",
+    250,
+    static function (string $model) use (&$attemptLog3): array {
+        $attemptLog3[] = $model;
+        if ($model === 'gemini-decision-2') {
+            throw new \RuntimeException('Gemini API error HTTP 404: NOT_FOUND');
+        }
+        return ['data' => ['isSafe' => true, 'detectedLanguage' => 'en', 'isRtl' => false, 'needsGrounding' => false, 'needsCodeVerification' => true], 'modelUsed' => $model, 'toolsUsed' => [], 'sources' => [], 'usage' => []];
+    }
+);
+assertTrue(
+    $attemptLog3 === ['gemini-decision-2', 'gemini-decision-1']
+    && $resNotFoundFallback['modelUsed'] === 'gemini-decision-1'
+    && (int) $pdo->query("SELECT COUNT(*) FROM system_cache WHERE cache_key = 'model_no_decisions:gemini-decision-2'")->fetchColumn() === 1,
+    'HTTP 404 on gemini-decision-2 caches model_no_decisions and falls back to gemini-decision-1'
+);
+
+$attemptLog4 = [];
+$resCachedSkip = GeminiClient::runSafetyTriage(
+    "uiLanguage=en\n<untrusted_input>\nPython lists\n</untrusted_input>",
+    250,
+    static function (string $model) use (&$attemptLog4): array {
+        $attemptLog4[] = $model;
+        throw new \RuntimeException('Gemini API error HTTP 404: NOT_FOUND');
+    },
+    static function (string $model, string $sys, array $parts, array $schema, int $maxOut, ?string $thinking): array {
+        return ['data' => ['isSafe' => true, 'detectedLanguage' => 'en', 'isRtl' => false, 'needsGrounding' => false, 'needsCodeVerification' => true], 'modelUsed' => $model, 'toolsUsed' => [], 'sources' => [], 'usage' => ['thinkingLevel' => (string) $thinking]];
+    }
+);
+assertTrue(
+    $attemptLog4 === ['gemini-decision-1']
+    && $resCachedSkip['modelUsed'] === 'gemini-3.5-flash-lite'
+    && ($resCachedSkip['usage']['thinkingLevel'] ?? '') === 'LOW',
+    'Cached unsupported gemini-decision-2 skips straight to gemini-decision-1 and falls back to fastModel on double 404'
 );
 
 fwrite(STDOUT, "\nSummary: {$passed} passed, {$failed} failed.\n");
