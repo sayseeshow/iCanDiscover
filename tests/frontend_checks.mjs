@@ -2,6 +2,8 @@ import { computeDagLayout } from '../public/assets/js/graphRenderer.js';
 import { parseSvgViewBox, sanitizeSvgAttrValue } from '../public/assets/js/diagramRenderer.js';
 import { t } from '../public/assets/js/i18n.js';
 import {
+  applyDocumentMeta,
+  buildPageMeta,
   buildSharePayload,
   buildShareTargets,
   canUseWebShare,
@@ -142,7 +144,43 @@ export async function runTests() {
       if (cancelRes.status !== 'cancelled') {
         throw new Error(`Expected cancelled status on AbortError, got ${cancelRes.status}`);
       }
-      results.push({ name: 'share.js Web Share API wrapper and messaging targets work safely', pass: true });
+
+      const homeFrMeta = buildPageMeta({ view: 'home', lang: 'fr', origin: 'https://icandiscover.com' });
+      if (homeFrMeta.locale !== 'fr_FR' || !homeFrMeta.image.endsWith('/og-image.png')) {
+        throw new Error(`Unexpected homeFrMeta: ${JSON.stringify(homeFrMeta)}`);
+      }
+      const shareModMeta = buildPageMeta({
+        view: 'share',
+        lang: 'fr',
+        origin: 'https://icandiscover.com',
+        roadmapTitle: 'Physique Quantique',
+        moduleTitle: 'Superposition',
+        moduleObjective: 'Comprendre les états superposés',
+        shareToken: 'abc123',
+        moduleId: 'mod_2',
+        stepCount: 4,
+        estimatedMinutes: 30,
+      });
+      if (
+        shareModMeta.type !== 'article'
+        || !shareModMeta.title.includes('Superposition')
+        || !shareModMeta.url.endsWith('/share/abc123?m=mod_2')
+      ) {
+        throw new Error(`Unexpected shareModMeta: ${JSON.stringify(shareModMeta)}`);
+      }
+      const attrs = new Map();
+      const fakeDoc = {
+        title: '',
+        querySelector: (sel) => ({
+          setAttribute: (k, v) => attrs.set(`${sel}:${k}`, v),
+        }),
+      };
+      applyDocumentMeta(shareModMeta, fakeDoc);
+      if (fakeDoc.title !== shareModMeta.title || attrs.get('meta[property="og:url"]:content') !== shareModMeta.url) {
+        throw new Error('applyDocumentMeta failed to update fake document meta tags');
+      }
+
+      results.push({ name: 'share.js Web Share API wrapper, messaging targets & social meta builder work safely', pass: true });
     } catch (err) {
       results.push({ name: 'share.js Web Share API wrapper and messaging targets work safely', pass: false, error: err?.message || String(err) });
     }

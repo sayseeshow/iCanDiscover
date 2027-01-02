@@ -23,6 +23,7 @@ use App\Http\Response;
 use App\Http\Router;
 use App\Security\AuthService;
 use App\Support\LogRedactor;
+use App\Support\SocialMetaRenderer;
 
 // Built-in `php -S` static & SPA fallback support when invoked as router script or index
 if (PHP_SAPI === 'cli-server') {
@@ -51,14 +52,17 @@ if (PHP_SAPI === 'cli-server') {
         if ($uriPath !== '/' && is_file($target)) {
             return false;
         }
-        if ($uriPath === '/' || preg_match('#^/share/[A-Za-z0-9]+$#', $uriPath) === 1) {
+        $isShareRoute = preg_match('#^/share/[A-Za-z0-9]+$#', $uriPath) === 1;
+        if ($uriPath === '/' && empty($_GET['lang'])) {
             header('Content-Type: text/html; charset=utf-8');
             readfile($publicDir . '/index.html');
             return true;
         }
-        http_response_code(404);
-        echo 'Not Found';
-        return true;
+        if ($uriPath !== '/' && !$isShareRoute) {
+            http_response_code(404);
+            echo 'Not Found';
+            return true;
+        }
     }
 }
 
@@ -70,6 +74,41 @@ set_error_handler(static function (int $severity, string $message, string $file,
     }
     throw new \ErrorException($message, 0, $severity, $file, $line);
 });
+
+$rawMethod = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$rawPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+if (in_array($rawMethod, ['GET', 'HEAD'], true)) {
+    if ($rawPath === '/' && isset($_GET['lang']) && is_string($_GET['lang'])) {
+        $html = SocialMetaRenderer::renderHomePage(dirname(__DIR__), $_GET['lang']);
+        if ($html !== '') {
+            http_response_code(200);
+            Response::securityHeaders(false);
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: no-cache, no-store, must-revalidate');
+            if ($rawMethod !== 'HEAD') {
+                echo $html;
+            }
+            exit;
+        }
+    }
+    if (preg_match('#^/share/([A-Za-z0-9]+)$#', $rawPath, $shareMatch) === 1) {
+        $moduleId = isset($_GET['m']) && is_string($_GET['m']) ? $_GET['m'] : null;
+        $html = SocialMetaRenderer::renderSharePage(dirname(__DIR__), $shareMatch[1], $moduleId);
+        if ($html !== '') {
+            http_response_code(200);
+            Response::securityHeaders(false);
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: no-cache, no-store, must-revalidate');
+            if ($rawMethod !== 'HEAD') {
+                echo $html;
+            }
+            exit;
+        }
+        http_response_code(404);
+        echo 'Not Found';
+        exit;
+    }
+}
 
 set_exception_handler(static function (\Throwable $e): void {
     LogRedactor::logError('Unhandled API exception', $e);

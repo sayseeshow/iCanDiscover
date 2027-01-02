@@ -3,7 +3,7 @@ import { renderDiagram } from './diagramRenderer.js';
 import { SkillGraphRenderer } from './graphRenderer.js';
 import { applyDomTranslations, detectDefaultUiLanguage, t } from './i18n.js';
 import { createIcon, hydrateIcons } from './icons.js';
-import { buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
+import { applyDocumentMeta, buildPageMeta, buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
 import { getLocalModule, getLocalRoadmap, saveLocalModule, saveLocalRoadmap } from './storage.js';
 import { VoiceController } from './voice.js';
 
@@ -122,10 +122,52 @@ function updateMediaCountBadge() {
   badge.hidden = count === 0;
 }
 
+function syncPageMeta() {
+  const origin = window.location.origin || 'https://icandiscover.com';
+  const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
+  const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270106d';
+
+  if (!state.roadmap || $('view-workspace')?.hidden) {
+    applyDocumentMeta(buildPageMeta({
+      view: 'home',
+      lang: state.uiLang,
+      origin,
+      assetTag,
+    }));
+    return;
+  }
+
+  const mods = Array.isArray(state.roadmap.graph?.modules) ? state.roadmap.graph.modules : [];
+  const coreMods = mods.filter((m) => m && !m.isRemediation);
+  const activeMod = mods.find((m) => m && m.id === state.activeModuleId) || null;
+  const firstModId = coreMods[0]?.id || mods[0]?.id || '';
+  const estMin = Number(state.roadmap.graph?.estimatedTotalMinutes)
+    || coreMods.reduce((acc, m) => acc + Math.max(0, Number(m.estimatedMinutes) || 0), 0);
+
+  applyDocumentMeta(buildPageMeta({
+    view: state.isShareReadOnly ? 'share' : 'workspace',
+    lang: state.activeLang || state.uiLang,
+    origin,
+    roadmapTitle: state.roadmap.title || state.roadmap.topic || '',
+    moduleTitle: activeMod?.title || '',
+    moduleObjective: activeMod?.objective || '',
+    shareToken: state.isShareReadOnly ? (state.shareToken || '') : '',
+    moduleId: state.isShareReadOnly && activeMod && activeMod.id !== firstModId ? activeMod.id : '',
+    stepCount: coreMods.length,
+    estimatedMinutes: estMin,
+    assetTag,
+  }));
+}
+
 function setTheme(theme) {
   state.theme = theme === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', state.theme);
   localStorage.setItem('icd_theme', state.theme);
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', state.theme === 'dark' ? '#1C1C1E' : '#0071E3');
+  }
   const btn = $('btn-theme-toggle');
   btn.setAttribute('aria-pressed', String(state.theme === 'dark'));
   const iconSlot = btn.querySelector('.btn-icon');
@@ -156,6 +198,7 @@ function setLanguage(lang) {
   } else {
     renderLabEmptyState();
   }
+  syncPageMeta();
 }
 
 function renderActiveModule() {
@@ -758,6 +801,7 @@ function renderWorkspace() {
   renderGraphLegend();
   applyGraphCollapseState();
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+  syncPageMeta();
   if (window.innerWidth < 768) {
     setMobileTab('module');
   }
@@ -811,6 +855,7 @@ async function openModule(mod, forceLive = false) {
   }
   renderModuleStepper();
   graphRenderer.render(state.roadmap.graph.modules, state.activeModuleId);
+  syncPageMeta();
   if (window.innerWidth < 768 && $('view-workspace').classList.contains('mobile-active-graph')) {
     setMobileTab('module');
   }
@@ -2360,6 +2405,11 @@ async function checkPublicShareRoute() {
 
 function returnToIntake() {
   clearTimeout(state.preloadTimer);
+  state.isShareReadOnly = false;
+  state.shareToken = null;
+  if (window.location.pathname.startsWith('/share/')) {
+    history.replaceState({}, '', '/');
+  }
   $('view-workspace').hidden = true;
   $('mobile-tab-bar').hidden = true;
   $('share-banner').hidden = true;
@@ -2370,6 +2420,7 @@ function returnToIntake() {
   $('view-scoping').replaceChildren();
   showIntakeError('');
   $('view-intake').hidden = false;
+  syncPageMeta();
   refreshRecentRoadmapsStrip();
 }
 
@@ -2647,6 +2698,10 @@ async function init() {
 
   setTheme(state.theme);
   bindEvents();
+  const urlLang = new URLSearchParams(window.location.search).get('lang');
+  if (urlLang === 'fr' || urlLang === 'en') {
+    state.uiLang = urlLang;
+  }
   setLanguage(state.uiLang);
 
   try {

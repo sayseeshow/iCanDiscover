@@ -20,6 +20,7 @@ use App\Security\InputValidator;
 use App\Security\PromptGuard;
 use App\Support\LogRedactor;
 use App\Support\MetricsRecorder;
+use App\Support\SocialMetaRenderer;
 use App\Support\TopicCanonicalizer;
 use App\Validation\SchemaValidator;
 
@@ -433,6 +434,55 @@ assertTrue(isset($publicPayload['cachedModules']['mod_1']) && $publicPayload['ca
 assertTrue(isset($publicPayload['cachedModules']['mod_2']) && $publicPayload['cachedModules']['mod_2']['summary'] === $moduleFixture['summary'], 'Public share resolves snapshotted module content');
 assertTrue(count($publicPayload['cachedModules']['mod_2']['sources'] ?? []) === 1 && ($publicPayload['cachedModules']['mod_2']['sources'][0]['url'] ?? '') === 'https://example.com/safe', 'Share snapshot filters non-HTTPS sources');
 assertTrue(!isset($publicPayload['cachedModules']['mod_unknown']), 'Share snapshot rejects module IDs not in roadmap graph');
+
+fwrite(STDOUT, "\n7. Social Meta Tag Rendering & XSS Escaping\n");
+
+$publicDir = dirname(__DIR__) . '/public';
+$homeFrHtml = SocialMetaRenderer::renderHomePage($publicDir, 'fr', 'https://icandiscover.com');
+assertTrue(
+    str_contains($homeFrHtml, '<html lang="fr"')
+    && str_contains($homeFrHtml, '<meta property="og:locale" content="fr_FR">')
+    && str_contains($homeFrHtml, '<meta property="og:image" content="https://icandiscover.com/assets/')
+    && str_contains($homeFrHtml, 'og-image.png">'),
+    'Home page renders localized French Open Graph and Twitter meta tags'
+);
+
+$shareHtml = SocialMetaRenderer::renderSharePage($publicDir, $shareToken, 'mod_2', 'https://icandiscover.com');
+assertTrue(
+    str_contains($shareHtml, 'Lists — Python for Data | iCanDiscover')
+    && str_contains($shareHtml, '<meta property="og:type" content="article">')
+    && str_contains($shareHtml, '<meta property="og:url" content="https://icandiscover.com/share/' . $shareToken . '?m=mod_2">')
+    && str_contains($shareHtml, '<meta name="robots" content="noindex, nofollow">'),
+    'Share page renders dynamic module-specific social meta tags'
+);
+
+$xssShareMeta = SocialMetaRenderer::buildShareMeta(
+    $shareToken,
+    [
+        'title' => 'Intro "<script>alert(1)</script>',
+        'topic' => 'Topic',
+        'language' => 'fr',
+        'graph_json' => json_encode($roadmapFixture),
+    ],
+    null,
+    'https://icandiscover.com',
+    'v20270106d'
+);
+$templateHtml = (string) file_get_contents($publicDir . '/index.html');
+$xssHtml = SocialMetaRenderer::renderHtmlWithMeta($templateHtml, $xssShareMeta);
+assertTrue(
+    !str_contains($xssHtml, '<script>alert(1)</script>')
+    && str_contains($xssHtml, '&lt;script&gt;alert(1)&lt;/script&gt;')
+    && str_contains($xssHtml, 'content="fr_FR"'),
+    'SocialMetaRenderer escapes HTML quotes and script tags in meta attributes'
+);
+
+$unknownShareHtml = SocialMetaRenderer::renderSharePage($publicDir, '0123456789abcdef', null, 'https://icandiscover.com');
+assertTrue(
+    str_contains($unknownShareHtml, '<title>Shared Skill Graph — iCanDiscover</title>')
+    && str_contains($unknownShareHtml, 'content="summary_large_image"'),
+    'Unknown share token falls back cleanly to branded share meta tags'
+);
 
 fwrite(STDOUT, "\nSummary: {$passed} passed, {$failed} failed.\n");
 exit($failed > 0 ? 1 : 0);
