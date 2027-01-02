@@ -95,7 +95,7 @@ export function buildPageMeta({
   moduleId = '',
   stepCount = 0,
   estimatedMinutes = 0,
-  assetTag = 'v20270106d',
+  assetTag = 'v20270107a',
 } = {}) {
   const cleanOrigin = sanitizeShareUrl(origin) ? String(origin).replace(/\/+$/, '') : 'https://icandiscover.com';
   const isFr = String(lang || '').toLowerCase().startsWith('fr');

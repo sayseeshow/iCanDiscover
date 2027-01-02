@@ -250,6 +250,62 @@ function computeDiagramDag(nodes, edges, isMobile) {
 let visualSvgUid = 0;
 
 /**
+ * Parses and strictly sanitizes an LLM-generated `visual_svg` markup string into a
+ * self-contained `<svg>` element with unique local `id` scoping and theme color adaptation.
+ *
+ * @returns {{ svg: SVGSVGElement, vpGroup: SVGGElement, vb: { minX: number, minY: number, width: number, height: number }, originalIdMap: Map<string, Element> } | null}
+ */
+export function buildSanitizedVisualSvg(
+  svgMarkup,
+  { ariaLabel = 'Visual illustration', decorative = false, adaptThemeColors = true } = {}
+) {
+  if (typeof svgMarkup !== 'string' || svgMarkup.trim().length === 0) {
+    return null;
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
+  const parserErr = doc.querySelector('parsererror');
+  const srcSvg = doc.documentElement;
+  if (parserErr || !srcSvg || srcSvg.tagName.toLowerCase() !== 'svg') {
+    return null;
+  }
+
+  const vb = parseSvgViewBox(srcSvg.getAttribute('viewBox'));
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `${vb.minX} ${vb.minY} ${vb.width} ${vb.height}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  if (decorative) {
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+  } else {
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', ariaLabel);
+  }
+
+  const vpGroup = document.createElementNS(SVG_NS, 'g');
+  svg.appendChild(vpGroup);
+
+  const idPrefix = `vsvg-${++visualSvgUid}-`;
+  const originalIdMap = new Map();
+  for (const child of srcSvg.childNodes) {
+    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    const safeChild = sanitizeSvgNode(child, {
+      resolveVars: false,
+      adaptThemeColors,
+      idPrefix,
+      originalIdMap,
+    });
+    if (safeChild) vpGroup.appendChild(safeChild);
+  }
+
+  if (vpGroup.childElementCount === 0) {
+    return null;
+  }
+
+  return { svg, vpGroup, vb, originalIdMap };
+}
+
+/**
  * Renders any of the 6 structured diagram contracts cleanly using DOM/SVG APIs (zero innerHTML).
  */
 export function renderDiagram(container, diagram, { lang = 'en', onInspectNode } = {}) {
@@ -650,43 +706,22 @@ export function renderDiagram(container, diagram, { lang = 'en', onInspectNode }
     }
 
     if (isVisualSvg) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(diagram.svgMarkup, 'image/svg+xml');
-      const parserErr = doc.querySelector('parsererror');
-      const srcSvg = doc.documentElement;
-      if (parserErr || !srcSvg || srcSvg.tagName.toLowerCase() !== 'svg') {
+      const built = buildSanitizedVisualSvg(diagram.svgMarkup, {
+        ariaLabel: diagram.title || 'Visual illustration',
+        decorative: false,
+        adaptThemeColors: true,
+      });
+      if (!built) {
         renderFallback();
         return;
       }
 
-      const vb = parseSvgViewBox(srcSvg.getAttribute('viewBox'));
+      const { svg, vb, originalIdMap } = built;
       vbMinX = vb.minX;
       vbMinY = vb.minY;
       vbWidth = vb.width;
       vbHeight = vb.height;
-
-      const svg = document.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('viewBox', `${vbMinX} ${vbMinY} ${vbWidth} ${vbHeight}`);
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      svg.setAttribute('role', 'img');
-      svg.setAttribute('aria-label', diagram.title || 'Visual illustration');
-
-      const g = document.createElementNS(SVG_NS, 'g');
-      vpGroup = g;
-      svg.appendChild(g);
-
-      const idPrefix = `vsvg-${++visualSvgUid}-`;
-      const originalIdMap = new Map();
-      for (const child of srcSvg.childNodes) {
-        if (child.nodeType !== Node.ELEMENT_NODE) continue;
-        const safeChild = sanitizeSvgNode(child, {
-          resolveVars: false,
-          adaptThemeColors: true,
-          idPrefix,
-          originalIdMap,
-        });
-        if (safeChild) g.appendChild(safeChild);
-      }
+      vpGroup = built.vpGroup;
 
       const viewport = document.createElement('div');
       viewport.className = 'svg-viewport diagram-svg-viewport diagram-visual-svg-viewport';

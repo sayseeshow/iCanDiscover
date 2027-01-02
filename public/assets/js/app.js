@@ -1,10 +1,10 @@
 import { apiDelete, apiGet, apiPostForm, apiPostJson, ApiError, streamRoadmap } from './api.js';
-import { renderDiagram } from './diagramRenderer.js';
+import { buildSanitizedVisualSvg, renderDiagram } from './diagramRenderer.js';
 import { SkillGraphRenderer } from './graphRenderer.js';
 import { applyDomTranslations, detectDefaultUiLanguage, t } from './i18n.js';
 import { createIcon, hydrateIcons } from './icons.js';
 import { applyDocumentMeta, buildPageMeta, buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
-import { getLocalModule, getLocalRoadmap, saveLocalModule, saveLocalRoadmap } from './storage.js';
+import { getLocalModule, getLocalRoadmap, getLocalRoadmapPreviewSvg, saveLocalModule, saveLocalRoadmap } from './storage.js';
 import { VoiceController } from './voice.js';
 
 const state = {
@@ -126,7 +126,7 @@ function syncPageMeta() {
   const origin = window.location.origin || 'https://icandiscover.com';
   const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
   const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
-  const assetTag = tagMatch ? tagMatch[1] : 'v20270106d';
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270107a';
 
   if (!state.roadmap || $('view-workspace')?.hidden) {
     applyDocumentMeta(buildPageMeta({
@@ -2100,17 +2100,27 @@ function renderLabLoadingState(target) {
   }
 }
 
+let recentStripReqId = 0;
+
 async function refreshRecentRoadmapsStrip() {
   const strip = $('recent-roadmaps-strip');
   if (!strip) return;
+  const reqId = ++recentStripReqId;
   try {
     const res = await apiGet('/api/history');
+    if (reqId !== recentStripReqId) return;
     const items = (res.roadmaps || []).slice(0, 3);
     if (items.length === 0) {
       strip.hidden = true;
       strip.replaceChildren();
       return;
     }
+
+    const previews = await Promise.all(
+      items.map(async (r) => r.previewSvg || (await getLocalRoadmapPreviewSvg(r.id)))
+    );
+    if (reqId !== recentStripReqId) return;
+
     strip.replaceChildren();
     const hdr = document.createElement('div');
     hdr.className = 'recent-strip-header';
@@ -2121,23 +2131,65 @@ async function refreshRecentRoadmapsStrip() {
 
     const list = document.createElement('div');
     list.className = 'recent-strip-list';
-    for (const r of items) {
+    items.forEach((r, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'recent-chip';
+      btn.className = 'recent-chip recent-card';
+
+      const builtSvg = previews[idx]
+        ? buildSanitizedVisualSvg(previews[idx], { decorative: true, adaptThemeColors: true })
+        : null;
+      if (builtSvg) {
+        btn.classList.add('has-thumb');
+        const thumb = document.createElement('div');
+        thumb.className = 'recent-card-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
+        thumb.appendChild(builtSvg.svg);
+        btn.appendChild(thumb);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'recent-card-body';
+
       const titleSpan = document.createElement('span');
+      titleSpan.className = 'recent-card-title';
       titleSpan.textContent = r.title;
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'recent-card-meta';
+
+      const metaLeft = document.createElement('span');
+      metaLeft.className = 'recent-card-meta-left';
+      if (r.language) {
+        const langSpan = document.createElement('span');
+        langSpan.className = 'recent-card-lang';
+        langSpan.textContent = String(r.language).toUpperCase();
+        metaLeft.appendChild(langSpan);
+      }
+      const resumeSpan = document.createElement('span');
+      resumeSpan.className = 'recent-card-resume';
+      const resumeLabel = document.createElement('span');
+      resumeLabel.setAttribute('data-i18n', 'intake.resumeCard');
+      resumeLabel.textContent = t(state.uiLang, 'intake.resumeCard');
+      resumeSpan.append(resumeLabel, createIcon('arrowRight', 13));
+      metaLeft.appendChild(resumeSpan);
+
       const pctSpan = document.createElement('span');
       pctSpan.className = 'recent-chip-pct';
       pctSpan.textContent = `${r.progressPct}%`;
-      btn.append(titleSpan, pctSpan);
+
+      metaRow.append(metaLeft, pctSpan);
+      body.append(titleSpan, metaRow);
+      btn.appendChild(body);
       btn.addEventListener('click', () => loadSavedRoadmap(r.id));
       list.appendChild(btn);
-    }
+    });
     strip.append(hdr, list);
     strip.hidden = false;
   } catch {
-    strip.hidden = true;
+    if (reqId === recentStripReqId) {
+      strip.hidden = true;
+    }
   }
 }
 

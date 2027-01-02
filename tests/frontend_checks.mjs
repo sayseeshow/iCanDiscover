@@ -53,7 +53,7 @@ export async function runTests() {
 
   check('i18n EN and FR resolve new UX keys without raw key fallback', () => {
     const keys = [
-      'intake.emptyError', 'intake.fileTooLarge', 'intake.fileInvalidType', 'intake.recentHeading',
+      'intake.emptyError', 'intake.fileTooLarge', 'intake.fileInvalidType', 'intake.recentHeading', 'intake.resumeCard',
       'how.step1Title', 'how.step2Title', 'how.step3Title',
       'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.streamingGraph', 'ws.streamingGraphDrafting', 'ws.streamingModule', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
       'graph.generatingTitle', 'graph.generatingDesc', 'graph.generatingStep1', 'graph.generatingStep2', 'graph.generatingStep3', 'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.generating', 'lab.focusPrefix', 'lab.hide',

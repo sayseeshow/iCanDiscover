@@ -308,6 +308,35 @@ assertTrue(count($historyItems) === 2 && count($pythonItems) === 1 && $pythonIte
 assertTrue(RoadmapController::findOwnedRoadmap($dupZeroId, $userTenant) === null, 'HistoryController prunes untouched 0% unshared duplicate rows');
 assertTrue(RoadmapController::findOwnedRoadmap($rmId1, $userTenant) === null, 'HistoryController prunes older 0% unshared duplicate row');
 
+$validPreviewSvg = '<svg viewBox="0 0 720 420"><rect x="20" y="20" width="200" height="120" rx="12" fill="var(--accent-soft)" stroke="var(--accent)"/></svg>';
+$evilPreviewSvg = '<svg viewBox="0 0 720 420"><script>alert(1)</script><rect x="20" y="20" width="100" height="100"/></svg>';
+MetricsRecorder::putCachedContent(
+    'hist_prev_mod2',
+    'module',
+    TopicCanonicalizer::normalize('Python for Data'),
+    'Variables',
+    'en',
+    ['diagram' => ['type' => 'visual_svg', 'svgMarkup' => $validPreviewSvg]],
+    [],
+    false
+);
+MetricsRecorder::putCachedContent(
+    'hist_prev_mod1_evil',
+    'module',
+    TopicCanonicalizer::normalize('Python for Data'),
+    'Intro',
+    'en',
+    ['diagram' => ['type' => 'visual_svg', 'svgMarkup' => $evilPreviewSvg]],
+    [],
+    false
+);
+$historyWithPreview = HistoryController::listForTenant($userTenant);
+$pythonPreviewItem = array_values(array_filter($historyWithPreview, static fn(array $r): bool => $r['id'] === $dupProgId))[0] ?? null;
+assertTrue(
+    is_array($pythonPreviewItem) && ($pythonPreviewItem['previewSvg'] ?? null) === $validPreviewSvg,
+    'HistoryController attaches sanitized visual_svg previewSvg and skips unsafe SVG payloads'
+);
+
 fwrite(STDOUT, "\n4. Google RS256 ID Token Verification (ext-openssl)\n");
 
 $rsaConfig = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
@@ -466,7 +495,7 @@ $xssShareMeta = SocialMetaRenderer::buildShareMeta(
     ],
     null,
     'https://icandiscover.com',
-    'v20270106d'
+    'v20270107a'
 );
 $templateHtml = (string) file_get_contents($publicDir . '/index.html');
 $xssHtml = SocialMetaRenderer::renderHtmlWithMeta($templateHtml, $xssShareMeta);

@@ -119,3 +119,60 @@ export async function getLocalModule(roadmapId, moduleId) {
     return null;
   }
 }
+
+export async function getLocalRoadmapPreviewSvg(roadmapId) {
+  if (!roadmapId) return null;
+  try {
+    const localRm = await getLocalRoadmap(roadmapId);
+    const orderedMods = Array.isArray(localRm?.graph?.modules) ? localRm.graph.modules : [];
+    for (const mod of orderedMods) {
+      if (!mod?.id || mod.isRemediation) continue;
+      const payload = await getLocalModule(roadmapId, mod.id);
+      const diag = payload?.diagram;
+      if (diag?.type === 'visual_svg' && typeof diag?.svgMarkup === 'string' && diag.svgMarkup.trim()) {
+        return diag.svgMarkup.trim();
+      }
+    }
+
+    const prefix = `${roadmapId}::`;
+    const db = await openDb();
+    if (!db) {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (!k || !k.startsWith(`icd_mod_${prefix}`)) continue;
+        const raw = sessionStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        const diag = parsed?.diagram;
+        if (diag?.type === 'visual_svg' && typeof diag?.svgMarkup === 'string' && diag.svgMarkup.trim()) {
+          return diag.svgMarkup.trim();
+        }
+      }
+      return null;
+    }
+
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_MODULES, 'readonly');
+      const store = tx.objectStore(STORE_MODULES);
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          resolve(null);
+          return;
+        }
+        if (typeof cursor.key === 'string' && cursor.key.startsWith(prefix)) {
+          const diag = cursor.value?.payload?.diagram;
+          if (diag?.type === 'visual_svg' && typeof diag?.svgMarkup === 'string' && diag.svgMarkup.trim()) {
+            resolve(diag.svgMarkup.trim());
+            return;
+          }
+        }
+        cursor.continue();
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
