@@ -5,7 +5,11 @@ import { applyDomTranslations, detectDefaultUiLanguage, t } from './i18n.js';
 import { createIcon, hydrateIcons } from './icons.js';
 import { applyDocumentMeta, buildPageMeta, buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
 import { getLocalModule, getLocalRoadmap, getLocalRoadmapPreviewSvg, saveLocalModule, saveLocalRoadmap } from './storage.js';
-import { VoiceController } from './voice.js';
+import {
+  buildModuleSpeechSegments,
+  buildRemediationSpeechSegments,
+  VoiceController,
+} from './voice.js';
 
 const state = {
   uiLang: detectDefaultUiLanguage(),
@@ -127,7 +131,7 @@ function syncPageMeta() {
   const origin = window.location.origin || 'https://icandiscover.com';
   const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
   const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
-  const assetTag = tagMatch ? tagMatch[1] : 'v20270108a';
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270108b';
 
   if (!state.roadmap || $('view-workspace')?.hidden) {
     applyDocumentMeta(buildPageMeta({
@@ -982,6 +986,61 @@ function scheduleNextModulePreload(currentId) {
   }, 10000);
 }
 
+function buildTtsControls(speechInput, speechLang) {
+  const ttsGroup = document.createElement('div');
+  ttsGroup.className = 'tts-controls';
+
+  const ttsBtn = document.createElement('button');
+  ttsBtn.type = 'button';
+  ttsBtn.className = 'btn btn-ghost btn-xs';
+
+  const ttsStopBtn = document.createElement('button');
+  ttsStopBtn.type = 'button';
+  ttsStopBtn.className = 'btn btn-ghost btn-xs tts-stop-btn';
+  ttsStopBtn.append(createIcon('stop', 14), document.createTextNode(t(state.uiLang, 'module.listenStop')));
+  ttsStopBtn.setAttribute('aria-label', t(state.uiLang, 'module.listenStop'));
+
+  const syncTtsButtons = (playbackState) => {
+    if (playbackState === 'playing') {
+      ttsBtn.className = 'btn btn-secondary btn-xs';
+      ttsBtn.setAttribute('aria-pressed', 'true');
+      ttsBtn.replaceChildren(createIcon('pause', 14), document.createTextNode(t(state.uiLang, 'module.listenPause')));
+      ttsStopBtn.hidden = false;
+    } else if (playbackState === 'paused') {
+      ttsBtn.className = 'btn btn-secondary btn-xs';
+      ttsBtn.setAttribute('aria-pressed', 'true');
+      ttsBtn.replaceChildren(createIcon('play', 14), document.createTextNode(t(state.uiLang, 'module.listenResume')));
+      ttsStopBtn.hidden = false;
+    } else if (playbackState === 'loading') {
+      ttsBtn.className = 'btn btn-secondary btn-xs';
+      ttsBtn.setAttribute('aria-pressed', 'true');
+      ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listenLoading')));
+      ttsStopBtn.hidden = false;
+    } else {
+      ttsBtn.className = 'btn btn-ghost btn-xs';
+      ttsBtn.setAttribute('aria-pressed', 'false');
+      ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listen')));
+      ttsStopBtn.hidden = true;
+    }
+  };
+
+  syncTtsButtons(voiceCtrl.getPlaybackState());
+  if (typeof state.ttsUnsubscribe === 'function') {
+    state.ttsUnsubscribe();
+  }
+  state.ttsUnsubscribe = voiceCtrl.onStateChange(syncTtsButtons);
+
+  ttsBtn.addEventListener('click', () => {
+    voiceCtrl.togglePlayPause(speechInput, speechLang);
+  });
+  ttsStopBtn.addEventListener('click', () => {
+    voiceCtrl.stop();
+  });
+
+  ttsGroup.append(ttsBtn, ttsStopBtn);
+  return ttsGroup;
+}
+
 function renderModuleContent(mod, data) {
   const pane = $('pane-module');
   pane.replaceChildren();
@@ -1033,61 +1092,11 @@ function renderModuleContent(mod, data) {
   }
 
   if (voiceCtrl.isEnabled()) {
-    const ttsGroup = document.createElement('div');
-    ttsGroup.className = 'tts-controls';
-
-    const ttsBtn = document.createElement('button');
-    ttsBtn.type = 'button';
-    ttsBtn.className = 'btn btn-ghost btn-xs';
-
-    const ttsStopBtn = document.createElement('button');
-    ttsStopBtn.type = 'button';
-    ttsStopBtn.className = 'btn btn-ghost btn-xs tts-stop-btn';
-    ttsStopBtn.append(createIcon('stop', 14), document.createTextNode(t(state.uiLang, 'module.listenStop')));
-    ttsStopBtn.setAttribute('aria-label', t(state.uiLang, 'module.listenStop'));
-
-    const speechText = `${mod.title}. ${data.summary} ${data.analogy}`;
     const speechLang = state.roadmap.language || state.uiLang;
-
-    const syncTtsButtons = (playbackState) => {
-      if (playbackState === 'playing') {
-        ttsBtn.className = 'btn btn-secondary btn-xs';
-        ttsBtn.setAttribute('aria-pressed', 'true');
-        ttsBtn.replaceChildren(createIcon('pause', 14), document.createTextNode(t(state.uiLang, 'module.listenPause')));
-        ttsStopBtn.hidden = false;
-      } else if (playbackState === 'paused') {
-        ttsBtn.className = 'btn btn-secondary btn-xs';
-        ttsBtn.setAttribute('aria-pressed', 'true');
-        ttsBtn.replaceChildren(createIcon('play', 14), document.createTextNode(t(state.uiLang, 'module.listenResume')));
-        ttsStopBtn.hidden = false;
-      } else if (playbackState === 'loading') {
-        ttsBtn.className = 'btn btn-secondary btn-xs';
-        ttsBtn.setAttribute('aria-pressed', 'true');
-        ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listenLoading')));
-        ttsStopBtn.hidden = false;
-      } else {
-        ttsBtn.className = 'btn btn-ghost btn-xs';
-        ttsBtn.setAttribute('aria-pressed', 'false');
-        ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listen')));
-        ttsStopBtn.hidden = true;
-      }
-    };
-
-    syncTtsButtons(voiceCtrl.getPlaybackState());
-    if (typeof state.ttsUnsubscribe === 'function') {
-      state.ttsUnsubscribe();
+    const speechSegments = buildModuleSpeechSegments(mod, data, speechLang);
+    if (speechSegments.length > 0) {
+      actions.appendChild(buildTtsControls(speechSegments, speechLang));
     }
-    state.ttsUnsubscribe = voiceCtrl.onStateChange(syncTtsButtons);
-
-    ttsBtn.addEventListener('click', () => {
-      voiceCtrl.togglePlayPause(speechText, speechLang);
-    });
-    ttsStopBtn.addEventListener('click', () => {
-      voiceCtrl.stop();
-    });
-
-    ttsGroup.append(ttsBtn, ttsStopBtn);
-    actions.appendChild(ttsGroup);
   }
 
   if (!state.isShareReadOnly) {
@@ -1576,8 +1585,25 @@ function renderRemediationModule(remMod) {
   badge.className = 'hero-badge';
   badge.textContent = t(state.uiLang, 'module.remediationBadge');
 
+  const header = document.createElement('div');
+  header.className = 'module-header';
+  const titleWrap = document.createElement('div');
   const h2 = document.createElement('h2');
+  h2.style.margin = '0';
   h2.textContent = rem.title || remMod.title;
+  titleWrap.append(badge, h2);
+  header.appendChild(titleWrap);
+
+  if (voiceCtrl.isEnabled()) {
+    const actions = document.createElement('div');
+    actions.className = 'module-actions';
+    const speechLang = state.roadmap?.language || state.uiLang;
+    const remSegments = buildRemediationSpeechSegments(remMod, rem, speechLang);
+    if (remSegments.length > 0) {
+      actions.appendChild(buildTtsControls(remSegments, speechLang));
+      header.appendChild(actions);
+    }
+  }
 
   const exp = document.createElement('div');
   exp.className = 'tldr-box';
@@ -1592,7 +1618,7 @@ function renderRemediationModule(remMod) {
   anaP.textContent = rem.newAnalogy || '';
   ana.append(anaLbl, anaP);
 
-  pane.append(badge, h2, exp, ana);
+  pane.append(header, exp, ana);
 
   if (rem.simplifiedDiagram) {
     const diagHost = document.createElement('div');

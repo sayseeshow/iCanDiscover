@@ -86,10 +86,10 @@ final class VoiceController
         }
 
         $body = $request->json();
-        $text = InputValidator::validateBoundedText($body['text'] ?? '', 1500, 'text');
+        $text = InputValidator::validateBoundedText($body['text'] ?? '', 2500, 'text');
         $language = InputValidator::validateLanguage(isset($body['language']) ? (string) $body['language'] : null, 'en');
 
-        $cacheKey = 'tts:' . hash('sha256', $language . '|' . $text);
+        $cacheKey = 'tts:v2:' . hash('sha256', $language . '|' . $text);
         $pdo = Connection::get();
 
         $stmt = $pdo->prepare('SELECT payload_json FROM system_cache WHERE cache_key = ? AND expires_at > CURRENT_TIMESTAMP LIMIT 1');
@@ -105,7 +105,7 @@ final class VoiceController
             }
         }
 
-        RateLimiter::checkGeminiGeneration($tenant['tenantKey'], $request->clientIp());
+        RateLimiter::checkVoiceTts($tenant['tenantKey'], $request->clientIp());
         $synth = GeminiClient::synthesizeSpeech($text, $language);
         if ($synth === null) {
             Response::json(['fallback' => 'web_speech']);

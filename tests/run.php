@@ -496,7 +496,7 @@ $xssShareMeta = SocialMetaRenderer::buildShareMeta(
     ],
     null,
     'https://icandiscover.com',
-    'v20270108a'
+    'v20270108b'
 );
 $templateHtml = (string) file_get_contents($publicDir . '/index.html');
 $xssHtml = SocialMetaRenderer::renderHtmlWithMeta($templateHtml, $xssShareMeta);
@@ -633,6 +633,17 @@ $htaccessText = (string) file_get_contents($publicDir . '/.htaccess');
 assertTrue(
     str_contains($htaccessText, "media-src 'self' blob:"),
     'public/.htaccess CSP explicitly allows media-src self and blob: for TTS audio playback'
+);
+
+$ttsSample = str_repeat('Explication détaillée en français. ', 60);
+$ttsPayload = GeminiClient::buildTtsPayload($ttsSample);
+$ttsTextPart = (string) ($ttsPayload['contents'][0]['parts'][0]['text'] ?? '');
+assertTrue(
+    str_starts_with($ttsTextPart, 'Explication détaillée')
+    && !str_contains($ttsTextPart, 'Read clearly')
+    && mb_strlen($ttsTextPart) > 1500
+    && mb_strlen($ttsTextPart) <= 2500,
+    'buildTtsPayload sends verbatim transcript without English instruction prefix up to 2500 chars'
 );
 
 fwrite(STDOUT, "\nSummary: {$passed} passed, {$failed} failed.\n");

@@ -1,7 +1,12 @@
 import { computeDagLayout } from '../public/assets/js/graphRenderer.js';
 import { parseSvgViewBox, sanitizeSvgAttrValue } from '../public/assets/js/diagramRenderer.js';
 import { t } from '../public/assets/js/i18n.js';
-import { VoiceController } from '../public/assets/js/voice.js';
+import {
+  buildModuleSpeechSegments,
+  buildRemediationSpeechSegments,
+  splitSpeechChunks,
+  VoiceController,
+} from '../public/assets/js/voice.js';
 import {
   applyDocumentMeta,
   buildPageMeta,
@@ -213,7 +218,8 @@ export async function runTests() {
       });
       vcAudio.onStateChange((s) => states.push(s));
 
-      await vcAudio.togglePlayPause('Hello world', 'en');
+      const playPromise = vcAudio.togglePlayPause('Hello world', 'en');
+      await new Promise((r) => setTimeout(r, 0));
       if (vcAudio.getPlaybackState() !== 'playing' || playCount !== 1) {
         throw new Error(`Expected playing state after speak, got ${vcAudio.getPlaybackState()}`);
       }
@@ -229,12 +235,110 @@ export async function runTests() {
       }
 
       vcAudio.stop();
+      await playPromise;
       if (vcAudio.getPlaybackState() !== 'idle' || revoked.length !== 1) {
         throw new Error(`Expected idle + revoked blob URL on stop, got ${vcAudio.getPlaybackState()}`);
       }
 
       if (states.join(',') !== 'loading,playing,paused,playing,idle') {
         throw new Error(`Unexpected state transitions: ${states.join(',')}`);
+      }
+
+      // Verify full-module speech script includes all steps, diagram & takeaways in French
+      const frSegments = buildModuleSpeechSegments(
+        { title: 'Chiffrement symétrique', objective: 'Comprendre AES' },
+        {
+          summary: 'Une même clé chiffre et déchiffre.',
+          explanationSteps: [
+            { title: 'Clé secrète', body: 'Les deux parties partagent la clé avant l’échange.' },
+            { title: 'Algorithme AES', body: 'AES utilise des blocs de 128 bits.' },
+          ],
+          analogy: 'Comme un cadenas dont deux amis ont le double.',
+          diagram: {
+            type: 'flowchart',
+            title: 'Flux AES',
+            caption: 'Du texte clair au texte chiffré.',
+            nodes: [
+              { id: 'n1', label: 'Texte clair', description: 'Message initial' },
+              { id: 'n2', label: 'Texte chiffré', description: 'Données protégées' },
+            ],
+            edges: [{ from: 'n1', to: 'n2', label: 'chiffre' }],
+            fallbackNodes: [],
+          },
+          keyTakeaways: ['Clé unique', 'Très rapide', 'Attention à l’échange de clé'],
+        },
+        'fr',
+        320
+      );
+      const joinedFr = frSegments.join(' ');
+      if (
+        frSegments.length < 2
+        || !frSegments.every((seg) => seg.length <= 320)
+        || !joinedFr.includes('Algorithme AES')
+        || !joinedFr.includes('128 bits')
+        || !joinedFr.includes('cadenas')
+        || !joinedFr.includes('Texte chiffré')
+        || !joinedFr.includes('Attention à l’échange de clé')
+        || joinedFr.includes('Step 1')
+      ) {
+        throw new Error(`Unexpected French module segments: ${JSON.stringify(frSegments)}`);
+      }
+
+      const remSegments = buildRemediationSpeechSegments(
+        { title: 'Renfort AES' },
+        { explanation: 'La clé reste secrète.', newAnalogy: 'Comme un coffre.' },
+        'fr'
+      );
+      if (remSegments.length !== 1 || !remSegments[0].includes('Nouvelle analogie')) {
+        throw new Error(`Unexpected remediation segments: ${JSON.stringify(remSegments)}`);
+      }
+
+      // Verify multi-segment sequential playback & prefetching
+      const fetchedTexts = [];
+      const createdAudios = [];
+      const vcMulti = new VoiceController('standard', {
+        fetchTts: async ({ text }) => {
+          fetchedTexts.push(text);
+          return { audioBlob: { size: text.length }, fallback: null };
+        },
+        createObjectUrl: (b) => `blob:https://icandiscover.com/${b.size}`,
+        revokeObjectUrl: () => {},
+        createAudio: () => {
+          const stub = {
+            ended: false,
+            onplay: null,
+            onpause: null,
+            onended: null,
+            onerror: null,
+            async play() {},
+            pause() {},
+          };
+          createdAudios.push(stub);
+          return stub;
+        },
+        getSpeechSynthesis: () => null,
+      });
+
+      const segOne = 'Segment un détaillé. '.repeat(60).trim();
+      const segTwo = 'Segment deux détaillé. '.repeat(60).trim();
+      const multiPromise = vcMulti.speak([segOne, segTwo], 'fr');
+      await new Promise((r) => setTimeout(r, 10));
+      if (createdAudios.length !== 1 || fetchedTexts.length !== 2) {
+        throw new Error(`Expected 1 playing audio + 1 prefetched segment, got audios=${createdAudios.length}, fetched=${fetchedTexts.length}`);
+      }
+      createdAudios[0].onended();
+      await new Promise((r) => setTimeout(r, 10));
+      if (createdAudios.length !== 2) {
+        throw new Error(`Expected second segment to auto-advance, got audios=${createdAudios.length}`);
+      }
+      createdAudios[1].onended();
+      await multiPromise;
+      if (vcMulti.getPlaybackState() !== 'idle') {
+        throw new Error(`Expected idle after all segments end, got ${vcMulti.getPlaybackState()}`);
+      }
+
+      if (splitSpeechChunks('A. B. C.', 5).length < 1) {
+        throw new Error('splitSpeechChunks sanity check failed');
       }
 
       // Verify Web Speech fallback + pause/resume/cancel

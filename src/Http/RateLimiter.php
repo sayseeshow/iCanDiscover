@@ -102,6 +102,52 @@ final class RateLimiter
         }
     }
 
+    /**
+     * Dedicated TTS rate limit (12/min per tenant) so multi-chunk module audio
+     * does not collide with the 6/min roadmap/module generation bucket.
+     */
+    public static function checkVoiceTts(string $tenantId, string $ip): void
+    {
+        $hash = self::tenantHash($tenantId, $ip);
+        $minute = gmdate('YmdHi');
+        $day = gmdate('Ymd');
+
+        $ttsKey = 'tenant:' . $hash . ':tts:' . $minute;
+        $ttsHits = self::increment($ttsKey, gmdate('Y-m-d H:i:s', time() + 120));
+        if ($ttsHits > 12) {
+            Response::error(
+                'RATE_LIMITED',
+                'Audio synthesis rate limit reached. Please wait briefly.',
+                429,
+                30
+            );
+        }
+
+        $dailyLimit = max(1, Env::int('MAX_DAILY_GENERATIONS', 80));
+        $dayKey = 'tenant:' . $hash . ':day:' . $day;
+        $dayHits = self::increment($dayKey, gmdate('Y-m-d H:i:s', strtotime('tomorrow UTC') + 60));
+        if ($dayHits > $dailyLimit) {
+            Response::error(
+                'RATE_LIMITED',
+                'Daily AI generation limit reached. Instant Demo scenarios remain available.',
+                429,
+                3600
+            );
+        }
+
+        $globalLimit = max(1, Env::int('GLOBAL_RPM_LIMIT', 120));
+        $globalKey = 'global:gemini:' . $minute;
+        $globalHits = self::increment($globalKey, gmdate('Y-m-d H:i:s', time() + 120));
+        if ($globalHits > $globalLimit) {
+            Response::error(
+                'RATE_LIMITED',
+                'Service is experiencing high demand. Please retry shortly or explore a Try Demo topic.',
+                429,
+                30
+            );
+        }
+    }
+
     public static function increment(string $bucketKey, string $expiresAt): int
     {
         $pdo = Connection::get();

@@ -782,18 +782,16 @@ final class GeminiClient
     }
 
     /**
-     * Synthesizes speech using GEMINI_MODEL_VOICE_TTS. Returns ['bytes' => string, 'mimeType' => string] or null on quota/fallback.
+     * Builds the verbatim TTS payload (no narrative prefix so the TTS model never speaks instructions aloud).
      *
-     * @return array{bytes: string, mimeType: string}|null
+     * @return array<string, mixed>
      */
-    public static function synthesizeSpeech(string $text, string $language): ?array
+    public static function buildTtsPayload(string $text): array
     {
-        $apiKey = self::requireApiKey();
-        $model = (string) Env::get('GEMINI_MODEL_VOICE_TTS', 'gemini-3.8-flash-tts');
-        $payload = [
+        return [
             'contents' => [[
                 'role' => 'user',
-                'parts' => [['text' => "Read clearly in {$language}:\n" . mb_substr($text, 0, 1500)]],
+                'parts' => [['text' => mb_substr(trim($text), 0, 2500)]],
             ]],
             'generationConfig' => [
                 'responseModalities' => ['AUDIO'],
@@ -804,6 +802,18 @@ final class GeminiClient
                 ],
             ],
         ];
+    }
+
+    /**
+     * Synthesizes speech using GEMINI_MODEL_VOICE_TTS. Returns ['bytes' => string, 'mimeType' => string] or null on quota/fallback.
+     *
+     * @return array{bytes: string, mimeType: string}|null
+     */
+    public static function synthesizeSpeech(string $text, string $language): ?array
+    {
+        $apiKey = self::requireApiKey();
+        $model = (string) Env::get('GEMINI_MODEL_VOICE_TTS', 'gemini-3.8-flash-tts');
+        $payload = self::buildTtsPayload($text);
 
         try {
             $resp = self::postGenerateContent($model, $payload, $apiKey);
