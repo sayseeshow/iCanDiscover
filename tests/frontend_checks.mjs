@@ -63,7 +63,7 @@ export async function runTests() {
       'how.step1Title', 'how.step2Title', 'how.step3Title',
       'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.streamingGraph', 'ws.streamingGraphDrafting', 'ws.streamingModule', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
       'graph.generatingTitle', 'graph.generatingDesc', 'graph.generatingStep1', 'graph.generatingStep2', 'graph.generatingStep3', 'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.generating', 'lab.focusPrefix', 'lab.hide',
-      'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
+      'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.tldr', 'module.copyCode',
       'module.listen', 'module.listenLoading', 'module.listenPause', 'module.listenResume', 'module.listenStop',
       'module.visualHint', 'module.visualParts',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'module.generatingTitle', 'module.generatingDesc', 'module.generatingWaitingGraph', 'module.generatingWaitingGraphDesc', 'history.deleted',
@@ -74,6 +74,9 @@ export async function runTests() {
       const fr = t('fr', k, { prereq: 'X', answered: 1, total: 3, title: 'Mod' });
       if (en === k || !en) throw new Error(`Missing EN translation for ${k}`);
       if (fr === k || !fr) throw new Error(`Missing FR translation for ${k}`);
+    }
+    if (t('en', 'module.tldr') !== 'The Essentials' || t('fr', 'module.tldr') !== "L'essentiel") {
+      throw new Error(`Unexpected module.tldr labels: ${t('en', 'module.tldr')} / ${t('fr', 'module.tldr')}`);
     }
   });
 

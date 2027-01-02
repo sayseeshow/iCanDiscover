@@ -131,7 +131,7 @@ function syncPageMeta() {
   const origin = window.location.origin || 'https://icandiscover.com';
   const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
   const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
-  const assetTag = tagMatch ? tagMatch[1] : 'v20270108b';
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270108c';
 
   if (!state.roadmap || $('view-workspace')?.hidden) {
     applyDocumentMeta(buildPageMeta({

@@ -496,7 +496,7 @@ $xssShareMeta = SocialMetaRenderer::buildShareMeta(
     ],
     null,
     'https://icandiscover.com',
-    'v20270108b'
+    'v20270108c'
 );
 $templateHtml = (string) file_get_contents($publicDir . '/index.html');
 $xssHtml = SocialMetaRenderer::renderHtmlWithMeta($templateHtml, $xssShareMeta);
