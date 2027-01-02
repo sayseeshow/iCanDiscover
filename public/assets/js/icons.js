@@ -86,6 +86,16 @@ const ICON_PATHS = {
     ['polygon', { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' }],
     ['path', { d: 'M15.5 8.5a5 5 0 0 1 0 7' }],
   ],
+  play: [
+    ['polygon', { points: '6 4 20 12 6 20 6 4' }],
+  ],
+  pause: [
+    ['rect', { x: '6', y: '4', width: '4', height: '16', rx: '1' }],
+    ['rect', { x: '14', y: '4', width: '4', height: '16', rx: '1' }],
+  ],
+  stop: [
+    ['rect', { x: '5', y: '5', width: '14', height: '14', rx: '2' }],
+  ],
   refresh: [
     ['polyline', { points: '23 4 23 10 17 10' }],
     ['path', { d: 'M20.5 15a9 9 0 1 1-2.1-9.4L23 10' }],

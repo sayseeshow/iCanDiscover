@@ -1,6 +1,7 @@
 import { computeDagLayout } from '../public/assets/js/graphRenderer.js';
 import { parseSvgViewBox, sanitizeSvgAttrValue } from '../public/assets/js/diagramRenderer.js';
 import { t } from '../public/assets/js/i18n.js';
+import { VoiceController } from '../public/assets/js/voice.js';
 import {
   applyDocumentMeta,
   buildPageMeta,
@@ -58,6 +59,7 @@ export async function runTests() {
       'ws.newTopic', 'ws.showGraph', 'ws.hideGraph', 'ws.moduleStepper', 'ws.streamingInit', 'ws.streamingGraph', 'ws.streamingGraphDrafting', 'ws.streamingModule', 'ws.completedTitle', 'ws.exportedMd', 'ws.exportedAnki',
       'graph.generatingTitle', 'graph.generatingDesc', 'graph.generatingStep1', 'graph.generatingStep2', 'graph.generatingStep3', 'graph.lockedReason', 'graph.jumpPrereq', 'lab.emptyHint', 'lab.generating', 'lab.focusPrefix', 'lab.hide',
       'module.jumpToQuiz', 'module.prevModule', 'module.nextModuleBtn', 'module.copyCode',
+      'module.listen', 'module.listenLoading', 'module.listenPause', 'module.listenResume', 'module.listenStop',
       'module.visualHint', 'module.visualParts',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'module.generatingTitle', 'module.generatingDesc', 'module.generatingWaitingGraph', 'module.generatingWaitingGraphDesc', 'history.deleted',
       'share.nativeBtn', 'share.shared', 'share.quickHeading', 'share.sms', 'share.telegram', 'share.whatsapp', 'share.email', 'share.unavailable',
@@ -183,6 +185,119 @@ export async function runTests() {
       results.push({ name: 'share.js Web Share API wrapper, messaging targets & social meta builder work safely', pass: true });
     } catch (err) {
       results.push({ name: 'share.js Web Share API wrapper and messaging targets work safely', pass: false, error: err?.message || String(err) });
+    }
+  })();
+
+  await (async () => {
+    try {
+      const states = [];
+      const revoked = [];
+      let playCount = 0;
+      let pauseCount = 0;
+      const audioStub = {
+        ended: false,
+        onplay: null,
+        onpause: null,
+        onended: null,
+        onerror: null,
+        async play() { playCount += 1; },
+        pause() { pauseCount += 1; },
+      };
+
+      const vcAudio = new VoiceController('standard', {
+        fetchTts: async () => ({ audioBlob: { size: 12 }, fallback: null }),
+        createObjectUrl: () => 'blob:https://icandiscover.com/mock-audio',
+        revokeObjectUrl: (url) => revoked.push(url),
+        createAudio: () => audioStub,
+        getSpeechSynthesis: () => null,
+      });
+      vcAudio.onStateChange((s) => states.push(s));
+
+      await vcAudio.togglePlayPause('Hello world', 'en');
+      if (vcAudio.getPlaybackState() !== 'playing' || playCount !== 1) {
+        throw new Error(`Expected playing state after speak, got ${vcAudio.getPlaybackState()}`);
+      }
+
+      await vcAudio.togglePlayPause('Hello world', 'en');
+      if (vcAudio.getPlaybackState() !== 'paused' || pauseCount !== 1) {
+        throw new Error(`Expected paused state after pause, got ${vcAudio.getPlaybackState()}`);
+      }
+
+      await vcAudio.togglePlayPause('Hello world', 'en');
+      if (vcAudio.getPlaybackState() !== 'playing' || playCount !== 2) {
+        throw new Error(`Expected resumed playing state, got ${vcAudio.getPlaybackState()}`);
+      }
+
+      vcAudio.stop();
+      if (vcAudio.getPlaybackState() !== 'idle' || revoked.length !== 1) {
+        throw new Error(`Expected idle + revoked blob URL on stop, got ${vcAudio.getPlaybackState()}`);
+      }
+
+      if (states.join(',') !== 'loading,playing,paused,playing,idle') {
+        throw new Error(`Unexpected state transitions: ${states.join(',')}`);
+      }
+
+      // Verify Web Speech fallback + pause/resume/cancel
+      let synthSpoke = 0;
+      let synthPaused = 0;
+      let synthResumed = 0;
+      let synthCancelled = 0;
+      const synthStub = {
+        speak() { synthSpoke += 1; },
+        pause() { synthPaused += 1; },
+        resume() { synthResumed += 1; },
+        cancel() { synthCancelled += 1; },
+      };
+      const vcSpeech = new VoiceController('standard', {
+        fetchTts: async () => { throw new Error('CSP or network error'); },
+        getSpeechSynthesis: () => synthStub,
+        createUtterance: (text) => ({ text, lang: '' }),
+      });
+
+      await vcSpeech.togglePlayPause('Bonjour module', 'fr');
+      if (vcSpeech.getPlaybackState() !== 'playing' || synthSpoke !== 1) {
+        throw new Error('Expected Web Speech fallback to start playing');
+      }
+      await vcSpeech.togglePlayPause('Bonjour module', 'fr');
+      if (vcSpeech.getPlaybackState() !== 'paused' || synthPaused !== 1) {
+        throw new Error('Expected Web Speech pause');
+      }
+      await vcSpeech.togglePlayPause('Bonjour module', 'fr');
+      if (vcSpeech.getPlaybackState() !== 'playing' || synthResumed !== 1) {
+        throw new Error('Expected Web Speech resume');
+      }
+      vcSpeech.stop();
+      if (vcSpeech.getPlaybackState() !== 'idle' || synthCancelled < 2) {
+        throw new Error('Expected Web Speech cancel & idle on stop');
+      }
+
+      // Verify AbortController cancels loading without falling back to Web Speech
+      let fallbackTriggered = false;
+      const vcAbort = new VoiceController('standard', {
+        fetchTts: (_body, { signal }) => new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            const err = new Error('Aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        }),
+        getSpeechSynthesis: () => ({
+          speak() { fallbackTriggered = true; },
+          cancel() {},
+        }),
+        createUtterance: (text) => ({ text }),
+      });
+
+      const pendingSpeak = vcAbort.speak('Cancel me', 'en');
+      vcAbort.stop();
+      await pendingSpeak;
+      if (vcAbort.getPlaybackState() !== 'idle' || fallbackTriggered) {
+        throw new Error('Expected AbortError stop during loading not to trigger Web Speech fallback');
+      }
+
+      results.push({ name: 'VoiceController handles audio/speech play, pause, resume, stop & abort cancellation', pass: true });
+    } catch (err) {
+      results.push({ name: 'VoiceController handles audio/speech play, pause, resume, stop & abort cancellation', pass: false, error: err?.message || String(err) });
     }
   })();
 

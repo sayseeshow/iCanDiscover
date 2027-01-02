@@ -143,12 +143,13 @@ export async function streamRoadmap(body, { onStatus, onChunk } = {}) {
   return completedPayload;
 }
 
-export async function apiPostTts(body) {
+export async function apiPostTts(body, options = {}) {
   const res = await fetch('/api/voice/tts', {
     method: 'POST',
     credentials: 'same-origin',
     headers: baseHeaders(true),
     body: JSON.stringify(body),
+    signal: options.signal,
   });
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (ct.startsWith('audio/')) {

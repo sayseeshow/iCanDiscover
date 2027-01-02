@@ -1542,6 +1542,14 @@ html, body {
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+.tts-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.tts-stop-btn[hidden] {
+  display: none;
+}
 .tldr-box {
   background: var(--accent-soft);
   border: 1px solid rgba(0, 113, 227, 0.22);

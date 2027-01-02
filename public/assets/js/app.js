@@ -28,6 +28,7 @@ const state = {
   busy: false,
   pipelineLog: [],
   preloadTimer: null,
+  ttsUnsubscribe: null,
 };
 
 let graphRenderer = null;
@@ -126,7 +127,7 @@ function syncPageMeta() {
   const origin = window.location.origin || 'https://icandiscover.com';
   const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
   const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
-  const assetTag = tagMatch ? tagMatch[1] : 'v20270107a';
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270108a';
 
   if (!state.roadmap || $('view-workspace')?.hidden) {
     applyDocumentMeta(buildPageMeta({
@@ -603,6 +604,7 @@ function renderScopingQuestions(data) {
 
 async function generateRoadmap(payload) {
   if (state.busy) return;
+  voiceCtrl.stop();
   state.busy = true;
   state.isShareReadOnly = false;
   state.roadmap = null;
@@ -844,6 +846,7 @@ async function openModule(mod, forceLive = false) {
     return;
   }
 
+  voiceCtrl.stop();
   $('graph-locked-notice').hidden = true;
   state.activeModuleId = mod.id;
   state.focusedNode = null;
@@ -1030,14 +1033,61 @@ function renderModuleContent(mod, data) {
   }
 
   if (voiceCtrl.isEnabled()) {
+    const ttsGroup = document.createElement('div');
+    ttsGroup.className = 'tts-controls';
+
     const ttsBtn = document.createElement('button');
     ttsBtn.type = 'button';
     ttsBtn.className = 'btn btn-ghost btn-xs';
-    ttsBtn.append(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listen')));
+
+    const ttsStopBtn = document.createElement('button');
+    ttsStopBtn.type = 'button';
+    ttsStopBtn.className = 'btn btn-ghost btn-xs tts-stop-btn';
+    ttsStopBtn.append(createIcon('stop', 14), document.createTextNode(t(state.uiLang, 'module.listenStop')));
+    ttsStopBtn.setAttribute('aria-label', t(state.uiLang, 'module.listenStop'));
+
+    const speechText = `${mod.title}. ${data.summary} ${data.analogy}`;
+    const speechLang = state.roadmap.language || state.uiLang;
+
+    const syncTtsButtons = (playbackState) => {
+      if (playbackState === 'playing') {
+        ttsBtn.className = 'btn btn-secondary btn-xs';
+        ttsBtn.setAttribute('aria-pressed', 'true');
+        ttsBtn.replaceChildren(createIcon('pause', 14), document.createTextNode(t(state.uiLang, 'module.listenPause')));
+        ttsStopBtn.hidden = false;
+      } else if (playbackState === 'paused') {
+        ttsBtn.className = 'btn btn-secondary btn-xs';
+        ttsBtn.setAttribute('aria-pressed', 'true');
+        ttsBtn.replaceChildren(createIcon('play', 14), document.createTextNode(t(state.uiLang, 'module.listenResume')));
+        ttsStopBtn.hidden = false;
+      } else if (playbackState === 'loading') {
+        ttsBtn.className = 'btn btn-secondary btn-xs';
+        ttsBtn.setAttribute('aria-pressed', 'true');
+        ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listenLoading')));
+        ttsStopBtn.hidden = false;
+      } else {
+        ttsBtn.className = 'btn btn-ghost btn-xs';
+        ttsBtn.setAttribute('aria-pressed', 'false');
+        ttsBtn.replaceChildren(createIcon('volume', 15), document.createTextNode(t(state.uiLang, 'module.listen')));
+        ttsStopBtn.hidden = true;
+      }
+    };
+
+    syncTtsButtons(voiceCtrl.getPlaybackState());
+    if (typeof state.ttsUnsubscribe === 'function') {
+      state.ttsUnsubscribe();
+    }
+    state.ttsUnsubscribe = voiceCtrl.onStateChange(syncTtsButtons);
+
     ttsBtn.addEventListener('click', () => {
-      voiceCtrl.speak(`${mod.title}. ${data.summary} ${data.analogy}`, state.roadmap.language || state.uiLang);
+      voiceCtrl.togglePlayPause(speechText, speechLang);
     });
-    actions.appendChild(ttsBtn);
+    ttsStopBtn.addEventListener('click', () => {
+      voiceCtrl.stop();
+    });
+
+    ttsGroup.append(ttsBtn, ttsStopBtn);
+    actions.appendChild(ttsGroup);
   }
 
   if (!state.isShareReadOnly) {
@@ -2457,6 +2507,7 @@ async function checkPublicShareRoute() {
 
 function returnToIntake() {
   clearTimeout(state.preloadTimer);
+  voiceCtrl.stop();
   state.isShareReadOnly = false;
   state.shareToken = null;
   if (window.location.pathname.startsWith('/share/')) {

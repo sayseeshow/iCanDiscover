@@ -14,7 +14,7 @@ use App\Database\Connection;
  */
 final class SocialMetaRenderer
 {
-    private const DEFAULT_ASSET_TAG = 'v20270107a';
+    private const DEFAULT_ASSET_TAG = 'v20270108a';
 
     private const LOCALE_MAP = [
         'en' => 'en_US',

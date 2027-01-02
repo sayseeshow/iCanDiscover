@@ -496,7 +496,7 @@ $xssShareMeta = SocialMetaRenderer::buildShareMeta(
     ],
     null,
     'https://icandiscover.com',
-    'v20270107a'
+    'v20270108a'
 );
 $templateHtml = (string) file_get_contents($publicDir . '/index.html');
 $xssHtml = SocialMetaRenderer::renderHtmlWithMeta($templateHtml, $xssShareMeta);
@@ -627,6 +627,12 @@ assertTrue(
     && $resCachedSkip['modelUsed'] === 'gemini-3.5-flash-lite'
     && ($resCachedSkip['usage']['thinkingLevel'] ?? '') === 'LOW',
     'Cached unsupported gemini-decision-2 skips straight to gemini-decision-1 and falls back to fastModel on double 404'
+);
+
+$htaccessText = (string) file_get_contents($publicDir . '/.htaccess');
+assertTrue(
+    str_contains($htaccessText, "media-src 'self' blob:"),
+    'public/.htaccess CSP explicitly allows media-src self and blob: for TTS audio playback'
 );
 
 fwrite(STDOUT, "\nSummary: {$passed} passed, {$failed} failed.\n");
