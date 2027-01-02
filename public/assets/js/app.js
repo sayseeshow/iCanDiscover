@@ -3,6 +3,7 @@ import { buildSanitizedVisualSvg, renderDiagram } from './diagramRenderer.js';
 import { SkillGraphRenderer } from './graphRenderer.js';
 import { applyDomTranslations, detectDefaultUiLanguage, t } from './i18n.js';
 import { createIcon, hydrateIcons } from './icons.js';
+import { renderPipelineInspector } from './pipeline.js';
 import { applyDocumentMeta, buildPageMeta, buildSharePayload, buildShareTargets, canUseWebShare, invokeWebShare } from './share.js';
 import { getLocalModule, getLocalRoadmap, getLocalRoadmapPreviewSvg, saveLocalModule, saveLocalRoadmap } from './storage.js';
 import {
@@ -131,7 +132,7 @@ function syncPageMeta() {
   const origin = window.location.origin || 'https://icandiscover.com';
   const scriptSrc = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || '';
   const tagMatch = scriptSrc.match(/\/assets\/(v[0-9A-Za-z]+)\//);
-  const assetTag = tagMatch ? tagMatch[1] : 'v20270108c';
+  const assetTag = tagMatch ? tagMatch[1] : 'v20270109a';
 
   if (!state.roadmap || $('view-workspace')?.hidden) {
     applyDocumentMeta(buildPageMeta({
@@ -2447,25 +2448,36 @@ async function openShareModal() {
   }
 }
 
+async function renderPipelineModalBody() {
+  const body = $('pipeline-body');
+  let health = null;
+  try {
+    health = await apiGet('/api/health');
+  } catch {
+    health = null;
+  }
+  renderPipelineInspector(body, {
+    lang: state.uiLang,
+    health,
+    config: state.config,
+    pipelineLog: state.pipelineLog,
+    onRefresh: () => {
+      renderPipelineModalBody();
+    },
+  });
+}
+
 async function openPipelineModal() {
   const body = $('pipeline-body');
   body.replaceChildren();
-  try {
-    const health = await apiGet('/api/health');
-    const summary = document.createElement('pre');
-    summary.style.whiteSpace = 'pre-wrap';
-    summary.textContent = JSON.stringify({
-      status: health.status,
-      dbDriver: health.dbDriver,
-      cacheHitRatio: health.cacheHitRatio,
-      activeModels: health.activeModels,
-      recentCalls: state.pipelineLog,
-    }, null, 2);
-    body.appendChild(summary);
-  } catch {
-    body.textContent = JSON.stringify({ recentCalls: state.pipelineLog }, null, 2);
-  }
+  renderPipelineInspector(body, {
+    lang: state.uiLang,
+    health: null,
+    config: state.config,
+    pipelineLog: state.pipelineLog,
+  });
   $('modal-pipeline').showModal();
+  await renderPipelineModalBody();
 }
 
 function setMobileTab(tab) {

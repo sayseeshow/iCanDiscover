@@ -16,6 +16,11 @@ import {
   invokeWebShare,
   sanitizeShareUrl,
 } from '../public/assets/js/share.js';
+import {
+  formatLatencyMs,
+  formatToolLabel,
+  summarizePipelineCalls,
+} from '../public/assets/js/pipeline.js';
 
 export async function runTests() {
   const results = [];
@@ -67,6 +72,7 @@ export async function runTests() {
       'module.listen', 'module.listenLoading', 'module.listenPause', 'module.listenResume', 'module.listenStop',
       'module.visualHint', 'module.visualParts',
       'module.quizProgress', 'module.retryLoad', 'module.retryRemediation', 'module.generatingTitle', 'module.generatingDesc', 'module.generatingWaitingGraph', 'module.generatingWaitingGraphDesc', 'history.deleted',
+      'pipeline.title', 'pipeline.statusLive', 'pipeline.cacheRatio', 'pipeline.sessionCalls', 'pipeline.modelsTitle', 'pipeline.toolsTitle', 'pipeline.traceTitle', 'pipeline.emptyTrace', 'pipeline.badgeLive', 'pipeline.badgeCache', 'pipeline.rawJson',
       'share.nativeBtn', 'share.shared', 'share.quickHeading', 'share.sms', 'share.telegram', 'share.whatsapp', 'share.email', 'share.unavailable',
     ];
     for (const k of keys) {
@@ -407,6 +413,39 @@ export async function runTests() {
       results.push({ name: 'VoiceController handles audio/speech play, pause, resume, stop & abort cancellation', pass: false, error: err?.message || String(err) });
     }
   })();
+
+  check('pipeline.js summarizes session telemetry, latency, and tool labels', () => {
+    const summary = summarizePipelineCalls([
+      {
+        endpoint: '/api/scope',
+        cacheHit: true,
+        latencyMs: 12,
+      },
+      {
+        endpoint: '/api/module',
+        cacheHit: false,
+        latencyMs: 1450,
+        usage: { promptTokens: 800, cachedTokens: 200, outputTokens: 500, thoughtTokens: 120 },
+      },
+    ]);
+    if (
+      summary.totalCalls !== 2
+      || summary.liveCalls !== 1
+      || summary.cachedCalls !== 1
+      || summary.avgLatencyMs !== 731
+      || summary.totalPromptTokens !== 800
+      || summary.totalThoughtTokens !== 120
+      || summary.totalOutputTokens !== 500
+    ) {
+      throw new Error(`Unexpected pipeline summary: ${JSON.stringify(summary)}`);
+    }
+    if (formatLatencyMs(45) !== '45 ms' || formatLatencyMs(1450) !== '1.45 s') {
+      throw new Error('Unexpected formatLatencyMs output');
+    }
+    if (formatToolLabel('google_search') !== 'Google Search' || formatToolLabel('code_execution') !== 'Code Execution') {
+      throw new Error('Unexpected formatToolLabel output');
+    }
+  });
 
   return results;
 }
