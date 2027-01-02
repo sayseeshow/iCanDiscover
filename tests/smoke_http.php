@@ -9,6 +9,9 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $root = dirname(__DIR__);
+require_once $root . '/src/Support/TopicCanonicalizer.php';
+use App\Support\TopicCanonicalizer;
+
 $tmpDb = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'icd_smoke_' . getmypid() . '.sqlite';
 
 putenv('APP_ENV=local');
@@ -49,6 +52,18 @@ $smokePdo->prepare(
     'Guide Quantique',
     $smokeGraphJson,
 ]);
+
+$bypassTopic = 'Cache Bypass Test';
+$scopeBypassKey = TopicCanonicalizer::buildCacheKey('scope', $bypassTopic, '', 'standard', 'beginner', [], 'en', false, false, null);
+$roadmapBypassKey = TopicCanonicalizer::buildCacheKey('roadmap', $bypassTopic, '', 'standard', 'beginner', [], 'en', true, false, null);
+$moduleBypassKey = TopicCanonicalizer::buildCacheKey('module', $bypassTopic, 'mod_1_Intro', 'standard', 'beginner', [], 'en', true, false, null);
+$insCache = $smokePdo->prepare(
+    'INSERT INTO module_contents (cache_key, endpoint, topic_normalized, module_title, language, is_demo_seed, content_json, sources_json, hit_count, expires_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, NULL, 0, NULL)'
+);
+$insCache->execute([$scopeBypassKey, 'scope', TopicCanonicalizer::normalize($bypassTopic), null, 'en', json_encode(['detectedLanguage' => 'en', 'isRtl' => false, 'isSafe' => true, 'needsGrounding' => false, 'needsCodeVerification' => false, 'questions' => []])]);
+$insCache->execute([$roadmapBypassKey, 'roadmap', TopicCanonicalizer::normalize($bypassTopic), null, 'en', $smokeGraphJson]);
+$insCache->execute([$moduleBypassKey, 'module', TopicCanonicalizer::normalize($bypassTopic), 'Intro', 'en', json_encode(['summary' => 'Cached summary', 'explanationSteps' => [], 'analogy' => 'Cached analogy', 'keyTakeaways' => [], 'diagram' => ['type' => 'concept_map', 'title' => 'Cached', 'fallbackNodes' => []], 'quiz' => []])]);
 unset($smokePdo);
 
 $port = random_int(20000, 39000);
@@ -117,6 +132,54 @@ $results = [
     ])),
     'voice_disabled' => $req('/api/voice/token', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch'], '{}'),
     'missing_roadmap' => $req('/api/roadmaps/11111111-1111-4111-8111-111111111111', 'GET', ['X-Guest-Session-Id: 11111111-1111-4111-8111-111111111111']),
+    'scope_cache_hit' => $req('/api/scope', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 44444444-4444-4444-8444-444444444444'], json_encode([
+        'topic' => $bypassTopic,
+        'uiLanguage' => 'en',
+        'forceLive' => false,
+    ])),
+    'scope_force_live' => $req('/api/scope', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 44444444-4444-4444-8444-444444444444'], json_encode([
+        'topic' => $bypassTopic,
+        'uiLanguage' => 'en',
+        'forceLive' => true,
+    ])),
+    'roadmap_cache_hit' => $req('/api/roadmap', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 44444444-4444-4444-8444-444444444444'], json_encode([
+        'topic' => $bypassTopic,
+        'language' => 'en',
+        'level' => 'beginner',
+        'depthMode' => 'standard',
+        'groundingEnabled' => true,
+        'forceLive' => false,
+    ])),
+    'roadmap_force_live' => $req('/api/roadmap', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 44444444-4444-4444-8444-444444444444'], json_encode([
+        'topic' => $bypassTopic,
+        'language' => 'en',
+        'level' => 'beginner',
+        'depthMode' => 'standard',
+        'groundingEnabled' => true,
+        'forceLive' => true,
+    ])),
+    'module_cache_hit' => $req('/api/module', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 55555555-5555-4555-8555-555555555555'], json_encode([
+        'topic' => $bypassTopic,
+        'moduleId' => 'mod_1',
+        'moduleTitle' => 'Intro',
+        'objective' => 'Basics',
+        'level' => 'beginner',
+        'language' => 'en',
+        'groundingEnabled' => true,
+        'codeVerificationEnabled' => false,
+        'forceLive' => false,
+    ])),
+    'module_force_live' => $req('/api/module', 'POST', ['Content-Type: application/json', 'X-Requested-With: fetch', 'X-Guest-Session-Id: 55555555-5555-4555-8555-555555555555'], json_encode([
+        'topic' => $bypassTopic,
+        'moduleId' => 'mod_1',
+        'moduleTitle' => 'Intro',
+        'objective' => 'Basics',
+        'level' => 'beginner',
+        'language' => 'en',
+        'groundingEnabled' => true,
+        'codeVerificationEnabled' => false,
+        'forceLive' => true,
+    ])),
 ];
 
 proc_terminate($proc);
@@ -124,12 +187,21 @@ proc_close($proc);
 @unlink($tmpDb);
 @unlink($tmpDb . '-wal');
 @unlink($tmpDb . '-shm');
+foreach ([$scopeBypassKey, $roadmapBypassKey, $moduleBypassKey] as $l2Key) {
+    @unlink(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'icd_l2_' . $l2Key . '.json');
+}
 
 $healthJson = json_decode($results['health'][1], true);
 $configJson = json_decode($results['config'][1], true);
 $historyJson = json_decode($results['history'][1], true);
 $csrfJson = json_decode($results['csrf_bad_origin'][1], true);
 $scopeJson = json_decode($results['empty_scope'][1], true);
+$scopeHitJson = json_decode($results['scope_cache_hit'][1], true);
+$scopeLiveJson = json_decode($results['scope_force_live'][1], true);
+$roadmapHitJson = json_decode($results['roadmap_cache_hit'][1], true);
+$roadmapLiveJson = json_decode($results['roadmap_force_live'][1], true);
+$moduleHitJson = json_decode($results['module_cache_hit'][1], true);
+$moduleLiveJson = json_decode($results['module_force_live'][1], true);
 
 $homeHtml = $results['home'][1];
 $homeFrHtml = $results['home_fr'][1];
@@ -165,6 +237,12 @@ $checks = [
     'bad_probe_type' => $results['bad_probe_type'][0] === 400,
     'voice_disabled' => $results['voice_disabled'][0] === 404,
     'missing_roadmap' => $results['missing_roadmap'][0] === 404,
+    'scope_cache_hit' => $results['scope_cache_hit'][0] === 200 && ($scopeHitJson['cacheHit'] ?? false) === true,
+    'scope_force_live_bypasses_cache' => $results['scope_force_live'][0] === 500 && ($scopeLiveJson['error']['code'] ?? '') === 'INTERNAL_ERROR' && ($scopeLiveJson['cacheHit'] ?? null) === null,
+    'roadmap_cache_hit' => $results['roadmap_cache_hit'][0] === 200 && ($roadmapHitJson['cacheHit'] ?? false) === true,
+    'roadmap_force_live_bypasses_cache' => $results['roadmap_force_live'][0] === 500 && ($roadmapLiveJson['error']['code'] ?? '') === 'INTERNAL_ERROR' && ($roadmapLiveJson['cacheHit'] ?? null) === null,
+    'module_cache_hit' => $results['module_cache_hit'][0] === 200 && ($moduleHitJson['cacheHit'] ?? false) === true && ($moduleHitJson['modelUsed'] ?? '') === 'cache',
+    'module_force_live_bypasses_cache' => $results['module_force_live'][0] === 500 && ($moduleLiveJson['error']['code'] ?? '') === 'INTERNAL_ERROR' && ($moduleLiveJson['cacheHit'] ?? null) === null,
 ];
 $failedChecks = array_keys(array_filter($checks, static fn(bool $v): bool => !$v));
 $ok = $failedChecks === [];

@@ -141,9 +141,10 @@ final class RoadmapController
                 $level,
                 $materialContext,
                 $cacheKey,
-                $wantsSse
+                $wantsSse,
+                $forceLive
             ): array {
-                if ($cacheKey !== null) {
+                if (!$forceLive && $cacheKey !== null) {
                     $again = MetricsRecorder::getCachedContent($cacheKey);
                     if ($again !== null) {
                         return [

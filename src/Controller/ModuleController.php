@@ -122,9 +122,10 @@ final class ModuleController
             $materialContext,
             $youtubeUrl,
             $cacheKey,
-            $altDemoKey
+            $altDemoKey,
+            $forceLive
         ): array {
-            if ($cacheKey !== null) {
+            if (!$forceLive && $cacheKey !== null) {
                 $again = MetricsRecorder::getCachedContent($cacheKey)
                     ?? ($altDemoKey !== null ? MetricsRecorder::getCachedContent($altDemoKey) : null);
                 if ($again !== null) {
